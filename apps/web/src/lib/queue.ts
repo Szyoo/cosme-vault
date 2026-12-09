@@ -115,13 +115,23 @@ export function reclaimStaleJobs(): number {
 export function claimNextJob(): Job | null {
   reclaimStaleJobs();
   return db.transaction((tx) => {
-    const row = tx
-      .select()
-      .from(schema.jobs)
-      .where(eq(schema.jobs.status, "queued"))
-      .orderBy(schema.jobs.createdAt)
-      .limit(1)
-      .get();
+    // 登录任务优先：它是人在电脑前等着的交互，不能排在几百个批量 draw 后面
+    // （2026-12-09：激活登录排在 360 个旧 draw 后，看起来像卡死）
+    const row =
+      tx
+        .select()
+        .from(schema.jobs)
+        .where(and(eq(schema.jobs.status, "queued"), eq(schema.jobs.kind, "login")))
+        .orderBy(schema.jobs.createdAt)
+        .limit(1)
+        .get() ??
+      tx
+        .select()
+        .from(schema.jobs)
+        .where(eq(schema.jobs.status, "queued"))
+        .orderBy(schema.jobs.createdAt)
+        .limit(1)
+        .get();
     if (!row) return null;
 
     let payload = JSON.parse(row.payload) as Record<string, unknown>;
