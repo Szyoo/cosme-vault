@@ -83,9 +83,21 @@ async function collectUnanswered(page: Page): Promise<PendingChoice[]> {
 
     /** 沿祖先链往前找题干说明行 */
     const findPrompt = (name: string): string => {
-      const first = document.querySelector<HTMLInputElement>(`input[name="${CSS.escape(name)}"]`);
+      const first = document.querySelector<HTMLInputElement>(`input[name="${CSS.escape(name)}"], select[name="${CSS.escape(name)}"]`);
+      // 1. is-enq 模板的题干固定在 `.Q_Text01`，选项嵌在好几层表格里（实测 7 层以上），
+      //    沿祖先往前找会够不到——所以优先取文档顺序上**最近的前一个** .Q_Text01。
+      //    （2026-12-09：奖品二选一的题干因此落回「以下の選択肢から選んでください」兜底句）
+      if (first) {
+        let best = "";
+        for (const q of Array.from(document.querySelectorAll(".Q_Text01"))) {
+          if (!(q.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING)) break;
+          best = (q.textContent ?? "").replace(/\s+/g, " ").trim();
+        }
+        if (best) return best;
+      }
+      // 2. 兜底：沿祖先链往前找带「ください / 希望…」的说明行
       let node: Element | null = first?.parentElement ?? null;
-      for (let depth = 0; node && depth < 6; depth++) {
+      for (let depth = 0; node && depth < 12; depth++) {
         let sib: Element | null = node.previousElementSibling;
         for (let hops = 0; sib && hops < 8; hops++) {
           const t = (sib.textContent ?? "").replace(/\s+/g, " ").trim();
