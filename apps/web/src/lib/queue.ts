@@ -4,10 +4,11 @@
  */
 import { randomUUID } from "node:crypto";
 import { and, eq, lt } from "drizzle-orm";
-import { type Job, type JobReport } from "@cosme/contract";
+import { isLoginWallFailure, type Job, type JobReport } from "@cosme/contract";
 import { db, schema } from "@/db/index.ts";
 import { dispatchPendingDraws, dispatchResolvedDraw, inheritedChoices } from "@/lib/dispatch.ts";
 import { nextStamp } from "@/lib/stamp.ts";
+import { clearLoginNeeded, markLoginNeeded } from "@/lib/session.ts";
 
 /** 卡死判定阈值：超过这么久还是 running 的任务视为 runner 已崩溃 */
 const STALE_RUNNING_MS = 15 * 60 * 1000;
@@ -207,11 +208,15 @@ export interface ReportEffects {
   unknownPattern: { accountId: string; presentId: string }[];
   /** 自动派发出去的 draw 任务数 */
   dispatchedDraws: number;
+  /** 刚刚撞到登录墙、转入「登录失效」的账号（要推送提醒） */
+  loginNeeded: string[];
+  /** 登录恢复的账号及自动补派的投递数（要推送通知） */
+  loginRecovered: { accountId: string; dispatched: number }[];
 }
 
 /** 处理 runner 上报的结果：落 job 结果 + 回写业务表 + 事件驱动地派发后续任务 */
 export function applyReport(report: JobReport): ReportEffects {
-  const effects: ReportEffects = { needsChoice: [], unknownPattern: [], dispatchedDraws: 0 };
+  const effects: ReportEffects = { needsChoice: [], unknownPattern: [], dispatchedDraws: 0, loginNeeded: [], loginRecovered: [] };
   db.transaction((tx) => {
     tx.update(schema.jobs)
       .set({
@@ -222,6 +227,18 @@ export function applyReport(report: JobReport): ReportEffects {
       })
       .where(eq(schema.jobs.id, report.jobId))
       .run();
+
+    // 撞登录墙：记下「在等人登录」，之后不再给这个账号派发投递（见 lib/session.ts）。
+    // 必须放在 `!report.outcome` 提前返回之前——runner 的登录墙护栏失败没有 outcome。
+    if (isLoginWallFailure(report)) {
+      const row = tx.select().from(schema.jobs).where(eq(schema.jobs.id, report.jobId)).get();
+      try {
+        const accId = row ? (JSON.parse(row.payload) as { accountId?: string }).accountId : undefined;
+        if (accId && markLoginNeeded(accId, tx)) effects.loginNeeded.push(accId);
+      } catch {
+        // payload 坏了就不记
+      }
+    }
 
     // ⚠️ 不能因 ok=false 就跳过回写：失败的 draw 也必须把状态写进 account_presents，
     // 否则失败在界面上完全看不见、记录永远停在 pending（已踩过）。
@@ -247,6 +264,16 @@ export function applyReport(report: JobReport): ReportEffects {
               .set({ sessionOkAt: new Date().toISOString() })
               .where(eq(schema.accounts.id, pl.accountId))
               .run();
+            // 登录失效的账号被证明重新登录了 → 清标记，并立刻把被暂停的待抽补派出去，
+            // 不必等下一个定时批次。先清标记再派发（派发函数见标记会直接返回）。
+            if (clearLoginNeeded(pl.accountId, tx)) {
+              const n = dispatchPendingDraws(pl.accountId, "cron", tx, {
+                id: randomUUID(),
+                kind: "draw",
+              }).length;
+              effects.dispatchedDraws += n;
+              effects.loginRecovered.push({ accountId: pl.accountId, dispatched: n });
+            }
           }
         } catch {
           // payload 坏了就不记，无伤大雅

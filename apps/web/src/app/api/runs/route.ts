@@ -13,6 +13,7 @@ import { requireUser } from "@/lib/auth.ts";
 import { db, schema } from "@/db/index.ts";
 import { getT } from "@/i18n/server.ts";
 import { publish } from "@/lib/events.ts";
+import { remindLoginNeeded } from "@/lib/session.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +41,9 @@ export async function POST(req: Request): Promise<NextResponse> {
   // accountId 指定时只跑这一个账号（账号矩阵里的单账号按钮）
   const only = body.accountId;
 
+  // 定时批次顺手提醒：账号还在等登录时，限频重推（登录失效期间不派发，不提醒就没人知道）
+  if (cron) remindLoginNeeded();
+
   if (mode === "draw") {
     const results = startDrawOnly(trigger, only);
     const dispatched = results.reduce((n, r) => n + r.dispatched, 0);
@@ -47,6 +51,9 @@ export async function POST(req: Request): Promise<NextResponse> {
       return NextResponse.json({ error: t.api.noRunnableAccount, dispatched: 0 }, { status: 409 });
     }
     if (dispatched === 0) {
+      if (results.every((r) => r.paused)) {
+        return NextResponse.json({ error: t.api.loginNeeded, dispatched: 0 }, { status: 409 });
+      }
       // 没有可派发的不算错误场景，但要说清原因（都投过了/都已在队列里）
       return NextResponse.json({ error: t.api.nothingToDraw, dispatched: 0 }, { status: 409 });
     }

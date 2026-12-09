@@ -20,6 +20,13 @@ export const accounts = sqliteTable("accounts", {
    * 驱动设置页「激活登录」按钮显隐：近期有证明就不显示。
    */
   sessionOkAt: text("session_ok_at"),
+  /**
+   * 撞到登录墙（会话失效）的起始时刻；非空期间不再给该账号派发投递，等人重新登录。
+   * 成功的登录 / 投递证明会清掉它并自动恢复派发（见 lib/session.ts）。
+   */
+  loginNeededAt: text("login_needed_at"),
+  /** 上次为「登录失效」推送提醒的时刻，用来限频（见 lib/session.ts 的 remindLoginNeeded） */
+  loginRemindedAt: text("login_reminded_at"),
   createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
   updatedAt: text("updated_at").notNull().default(sql`(datetime('now'))`),
 });

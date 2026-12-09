@@ -55,13 +55,14 @@ export function listAccounts(): AccountSummary[] {
       enabled: a.enabled,
       credentials: statusOf(a.credentialsEnc),
       sessionOkAt: a.sessionOkAt,
+      loginNeededAt: a.loginNeededAt,
     }));
 }
 
 export function createAccount(label: string): AccountSummary {
   const id = randomUUID();
   db.insert(schema.accounts).values({ id, label }).run();
-  return { id, label, enabled: true, credentials: EMPTY, sessionOkAt: null };
+  return { id, label, enabled: true, credentials: EMPTY, sessionOkAt: null, loginNeededAt: null };
 }
 
 export function updateAccount(id: string, patch: { label?: string; enabled?: boolean }): boolean {

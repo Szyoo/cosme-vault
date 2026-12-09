@@ -10,6 +10,7 @@ import { JobReport } from "@cosme/contract";
 import { checkRunnerAuth } from "@/lib/runner-auth.ts";
 import { applyReport } from "@/lib/queue.ts";
 import { notifyNeedsChoice, sendBark } from "@/lib/bark.ts";
+import { notifyLoginNeeded, notifyLoginRecovered } from "@/lib/session.ts";
 import { db, schema } from "@/db/index.ts";
 import { publish } from "@/lib/events.ts";
 
@@ -72,6 +73,10 @@ export async function POST(req: Request): Promise<NextResponse> {
       level: "timeSensitive",
     });
   }
+
+  // 登录失效 / 恢复 → 推送（失效推一次，之后由定时批次限频重提醒）
+  for (const accountId of effects.loginNeeded) await notifyLoginNeeded(accountId);
+  for (const r of effects.loginRecovered) await notifyLoginRecovered(r.accountId, r.dispatched);
 
   publish("report");
     return NextResponse.json({ ok: true, dispatchedDraws: effects.dispatchedDraws });

@@ -34,6 +34,7 @@ import { PresentFilterProvider } from "./present-filter.tsx";
 import { PresentOverview } from "./present-overview.tsx";
 import { Landing } from "./landing.tsx";
 import { Icon } from "./lucide-icon.tsx";
+import { LoginAlertServer } from "./login-alert-server.tsx";
 
 export const dynamic = "force-dynamic";
 
@@ -140,6 +141,9 @@ export default async function Home() {
 
       <h1 className="app-title u-mb-1">{t.appName}</h1>
       <p className="page-sub">{t.appSub}</p>
+
+      {/* 账号登录失效时置顶：抽取已暂停，这里给应对步骤与一键激活登录 */}
+      <LoginAlertServer />
 
       <section className="glass panel spot section">
         <div className="row wrap spread">

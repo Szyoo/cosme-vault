@@ -182,6 +182,8 @@ export const AccountSummary = z.object({
   credentials: CredentialStatus,
   /** 最近一次会话有效的证明时刻（成功任务回传）；null = 从未证明过（该激活登录） */
   sessionOkAt: z.string().nullable().default(null),
+  /** 撞到登录墙、等待重新登录的起始时刻；null = 没有待处理的登录失效（此期间该账号不派发投递） */
+  loginNeededAt: z.string().nullable().default(null),
 });
 export type AccountSummary = z.infer<typeof AccountSummary>;
 
@@ -414,6 +416,24 @@ export type LoginResult = z.infer<typeof LoginResult>;
 
 export const JobOutcome = z.discriminatedUnion("kind", [ScanResult, DrawResult, InspectResult, LoginResult]);
 export type JobOutcome = z.infer<typeof JobOutcome>;
+
+/**
+ * 登录墙护栏的错误文案：runner 在账号撞过登录墙后，对该账号的后续 draw 直接用它失败。
+ * 控制面据此（以及首次撞墙时 draw 结果里的 reason）判定「登录失效」。
+ */
+export const LOGIN_WALL_ERROR = "账号未登录（已撞过登录墙），请在设置页点「激活登录」完成登录后重跑";
+
+/** 这份上报是不是「账号登录失效」造成的失败：护栏文案，或首次撞墙时 draw 结果的页面证据 */
+export function isLoginWallFailure(report: {
+  ok: boolean;
+  error: string | null;
+  outcome: { kind: string; status?: string; reason?: string | null } | null;
+}): boolean {
+  if (report.ok) return false;
+  if (report.error?.startsWith("账号未登录")) return true;
+  const o = report.outcome;
+  return o?.kind === "draw" && o.status === "failed" && /授权服务器|登录墙文案/.test(o.reason ?? "");
+}
 
 export const JobReport = z.object({
   jobId: z.string(),

@@ -14,6 +14,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db/index.ts";
 import { nextStamp } from "@/lib/stamp.ts";
+import { isLoginNeeded } from "@/lib/session.ts";
 
 /**
  * 可执行查询的句柄：既接受顶层 db，也接受事务对象。
@@ -59,8 +60,11 @@ export function startRun(
     .filter((a) => !onlyAccountId || a.id === onlyAccountId);
   if (runnable.length === 0) return [];
 
-  // 扫描用哪个账号：优先会话被证明过的，否则第一个
-  const scanner = runnable.find((a) => a.sessionOkAt) ?? runnable[0]!;
+  // 扫描用哪个账号：优先会话被证明过且没在等登录的，其次会话被证明过的，否则第一个
+  const scanner =
+    runnable.find((a) => a.sessionOkAt && !a.loginNeededAt) ??
+    runnable.find((a) => a.sessionOkAt) ??
+    runnable[0]!;
 
   const jobId = randomUUID();
   // 一次「跑一轮」= 一个批次。scan 与它稍后派发出的 draw 共享这个 id，
@@ -93,16 +97,21 @@ export function startDrawOnly(
   trigger: "cron" | "manual",
   /** 只跑指定账号（账号矩阵的单账号按钮）；不传则全部启用账号 */
   onlyAccountId?: string,
-): { accountId: string; dispatched: number }[] {
+): { accountId: string; dispatched: number; paused?: boolean }[] {
   const accounts = db
     .select()
     .from(schema.accounts)
     .where(eq(schema.accounts.enabled, true))
     .all()
     .filter((a) => !onlyAccountId || a.id === onlyAccountId);
-  const out: { accountId: string; dispatched: number }[] = [];
+  const out: { accountId: string; dispatched: number; paused?: boolean }[] = [];
   for (const a of accounts) {
     if (!a.credentialsEnc) continue;
+    // 登录失效的账号不派发（派了也只会逐个撞登录墙失败），由调用方说明原因
+    if (a.loginNeededAt) {
+      out.push({ accountId: a.id, dispatched: 0, paused: true });
+      continue;
+    }
     const n = dispatchPendingDraws(a.id, trigger, db, { id: randomUUID(), kind: "draw" }).length;
     out.push({ accountId: a.id, dispatched: n });
   }
@@ -148,6 +157,9 @@ export function dispatchPendingDraws(
   /** 继承触发它的 scan 的批次，这样一轮里的 draw 会归到同一条队列项下 */
   batch?: { id: string; kind: "run" | "scan" | "draw" | "single" },
 ): string[] {
+  // 登录失效期间一律不派发：派出去的 draw 只会逐个撞登录墙失败，既浪费又刷屏。
+  // 登录成功后 applyReport 会清掉标记并补派（见 queue.ts）。
+  if (isLoginNeeded(accountId, tx)) return [];
   const pending = tx
     .select({ presentId: schema.accountPresents.presentId })
     .from(schema.accountPresents)

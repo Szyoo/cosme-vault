@@ -4,7 +4,7 @@
  * 反复：心跳 → 长轮询领任务 → 分发执行 → 上报结果（失败/未知模式附现场快照）。
  * scan / draw / inspect 均已实现。
  */
-import type { DrawJob, InspectJob, Job, JobReport, LoginJob, ScanJob } from "@cosme/contract";
+import { LOGIN_WALL_ERROR, type DrawJob, type InspectJob, type Job, type JobReport, type LoginJob, type ScanJob } from "@cosme/contract";
 import { config } from "./config.ts";
 import { fetchCredentials, fetchNextJob, pushLog, reportJob, sendHeartbeat, fetchRunnerConfig } from "./control-plane.ts";
 import { closeBrowser, newPage, restartBrowser } from "./browser.ts";
@@ -92,7 +92,7 @@ async function handleDraw(job: DrawJob): Promise<Omit<JobReport, "jobId" | "fini
     return {
       ok: false,
       outcome: null,
-      error: "账号未登录（已撞过登录墙），请在设置页点「激活登录」完成登录后重跑",
+      error: LOGIN_WALL_ERROR,
       artifacts: null,
     };
   }

@@ -213,7 +213,12 @@ function AccountCard({
           {/* 会话状态：任何成功任务都是证明。72 小时内有证明就认为已登录、
               藏起「激活登录」（已激活还摆着按钮是噪音）；
               证明过期或从未证明才显示。cron 每 12h 跑一轮，正常时证明常新。 */}
-          {sessionFresh ? (
+          {account.loginNeededAt ? (
+            <span className="pill warn">
+              <Icon name="triangle-alert" /> {t.loginAlert.expiredPill}
+            </span>
+          ) : null}
+          {sessionFresh && !account.loginNeededAt ? (
             <span className="pill ok" title={t.settings.sessionOkHint}>
               <Icon name="check" /> {t.settings.sessionOk}
             </span>
