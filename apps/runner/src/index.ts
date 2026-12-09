@@ -123,7 +123,8 @@ async function handleDraw(job: DrawJob): Promise<Omit<JobReport, "jobId" | "fini
     }
 
     // 未知模式与失败都留现场，便于事后补 pattern 或排查
-    const needArtifacts = outcome.status === "unknownPattern" || outcome.status === "failed";
+    const needArtifacts =
+      outcome.status === "unknownPattern" || outcome.status === "failed" || outcome.status === "needsChoice";
     const artifacts = needArtifacts ? await captureArtifacts(page, job.id) : null;
 
     return { ok: outcome.status !== "failed", outcome, error: null, artifacts };
