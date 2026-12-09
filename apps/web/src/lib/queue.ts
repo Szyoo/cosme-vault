@@ -125,6 +125,14 @@ export function claimNextJob(): Job | null {
         .orderBy(schema.jobs.createdAt)
         .limit(1)
         .get() ??
+      // 其次是单独入队、自成一批的任务（网页「单独重跑」等），再才是批量
+      tx
+        .select()
+        .from(schema.jobs)
+        .where(and(eq(schema.jobs.status, "queued"), eq(schema.jobs.batchKind, "single")))
+        .orderBy(schema.jobs.createdAt)
+        .limit(1)
+        .get() ??
       tx
         .select()
         .from(schema.jobs)
