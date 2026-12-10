@@ -10,11 +10,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { InspectedElement, PatternDiagnostics } from "@cosme/contract";
+import type { AnomalyOutcome } from "@/lib/anomaly-solve.ts";
 import { Nav } from "../nav.tsx";
 import { useT } from "@/i18n/context.tsx";
 import type { Dict } from "@/i18n/dict.ts";
 import { Icon } from "../lucide-icon.tsx";
 import { AiRules } from "./ai-rules.tsx";
+import { useAiEnabled } from "../ai-button.tsx";
 
 interface UnknownPattern {
   presentId: string;
@@ -38,6 +40,8 @@ interface Anomaly {
   seenCount: number;
   firstSeenAt: string;
   lastSeenAt: string;
+  aiVerdict: string | null;
+  aiNote: string | null;
   affected: { presentId: string; accountId: string; name: string | null; brand: string | null }[];
 }
 
@@ -98,6 +102,7 @@ export default function DiagnosticsPage() {
           <div className="section-name">
             {t.diag.anomalies}（{data.anomalies.length}）
           </div>
+          <AiAllAnomalies t={t} onDone={() => void load()} />
           {data.anomalies.map((a) => (
             <AnomalyCard key={a.fingerprint} a={a} t={t} onResolved={() => void load()} />
           ))}
@@ -177,6 +182,7 @@ function AnomalyCard({ a, t, onResolved }: { a: Anomaly; t: Dict; onResolved: ()
       <p className="tiny muted break-all">
         <code>{a.url}</code>
       </p>
+      {a.aiNote && <p className="tiny muted">{a.aiNote}</p>}
 
       {/* 可视证据 */}
       {a.screenshot ? (
@@ -217,6 +223,7 @@ function AnomalyCard({ a, t, onResolved }: { a: Anomaly; t: Dict; onResolved: ()
             t.diag.copyElements
           )}
         </button>
+        <AiAnomalyButton fingerprint={a.fingerprint} t={t} onDone={onResolved} />
         <button type="button" className="btn btn-small" onClick={() => void resolve()} disabled={busy}>
           {busy ? "…" : t.diag.markResolved}
         </button>
@@ -370,3 +377,70 @@ function ElementTable({ elements, t }: { elements: InspectedElement[]; t: Dict }
   );
 }
 
+
+/** 单种异常交给 AI：判断后自动处置受影响的奖品；结论文案按 outcome 穷举 */
+function AiAnomalyButton({ fingerprint, t, onDone }: { fingerprint: string; t: Dict; onDone: () => void }) {
+  const enabled = useAiEnabled();
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  if (!enabled) return null;
+
+  const text = (r: { outcome: AnomalyOutcome; affected: number }): string => {
+    switch (r.outcome) {
+      case "resolved":
+        return t.ai.pageResolved(r.affected);
+      case "needsCode":
+        return t.ai.pageNeedsCode;
+      case "unavailable":
+        return t.ai.unavailable;
+      case "badOutput":
+        return t.ai.badOutput;
+      case "noop":
+        return t.ai.noop;
+    }
+  };
+
+  async function run() {
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/diagnostics/${fingerprint}/ai`, { method: "POST" });
+      const body = (await res.json().catch(() => null)) as { outcome: AnomalyOutcome; affected: number } | null;
+      setMsg(body?.outcome ? text(body) : t.ai.failed);
+      if (body?.outcome === "resolved") setTimeout(onDone, 1200);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (msg) return <span className="tiny muted">{msg}</span>;
+  return (
+    <button type="button" className="btn-ghost btn-small" disabled={busy} onClick={() => void run()}>
+      <Icon name="sparkles" /> {busy ? t.ai.working : t.ai.button}
+    </button>
+  );
+}
+
+/** 全部异常：固定判定与规则立刻处理，其余后台交 AI */
+function AiAllAnomalies({ t, onDone }: { t: Dict; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  async function run() {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/diagnostics/ai-all", { method: "POST" });
+      const body = (await res.json().catch(() => null)) as { rows: number; anomalies: number; queued: number } | null;
+      setMsg(res.ok && body ? t.ai.pageSweep(body.rows, body.anomalies, body.queued) : t.ai.failed);
+      onDone();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (msg) return <p className="tiny muted">{msg}</p>;
+  return (
+    <button type="button" className="btn btn-small u-mt-3" disabled={busy} onClick={() => void run()}>
+      <Icon name="sparkles" /> {busy ? t.ai.working : t.ai.pageAll}
+    </button>
+  );
+}

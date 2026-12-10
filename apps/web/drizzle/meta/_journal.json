@@ -99,6 +99,13 @@
       "when": 1796800042000,
       "tag": "0014_push_log",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1796900042000,
+      "tag": "0015_anomaly_ai",
+      "breakpoints": true
     }
   ]
 }

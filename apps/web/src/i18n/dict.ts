@@ -367,6 +367,10 @@ const zh = {
     hits: (n: number) => `已套用 ${n} 次`,
     retry: "重新投递",
     giveUp: "交人工处理",
+    expired: "已结束",
+    gone: "已下架",
+    alreadyEntered: "已应募",
+    needsCode: "补写 pattern",
     remove: "删除",
   },
 
@@ -385,6 +389,11 @@ const zh = {
     noop: "已经被处理过了",
     failed: "请求失败",
     notePrefix: "AI：",
+    pageResolved: (n: number) => `已处理，影响 ${n} 条投递`,
+    pageNeedsCode: "AI 判断是新版式，需要补写 pattern",
+    pageAll: "全部交给 AI",
+    pageSweep: (rows: number, kinds: number, queued: number) =>
+      `已按固定判定 / 规则处理 ${rows} 条投递、${kinds} 种异常；${queued} 种在后台交给 AI，稍后刷新查看`,
   },
 
   loginAlert: {
@@ -831,6 +840,10 @@ const ja: Dict = {
     hits: (n: number) => `${n} 回適用`,
     retry: "再投稿",
     giveUp: "手動対応",
+    expired: "終了",
+    gone: "掲載終了",
+    alreadyEntered: "応募済み",
+    needsCode: "pattern を追加",
     remove: "削除",
   },
 
@@ -849,6 +862,11 @@ const ja: Dict = {
     noop: "すでに処理済みです",
     failed: "リクエストに失敗しました",
     notePrefix: "AI：",
+    pageResolved: (n: number) => `処理済み（${n} 件の投稿に反映）`,
+    pageNeedsCode: "AI の判断：新しいページ形式のため pattern の追加が必要",
+    pageAll: "すべて AI に任せる",
+    pageSweep: (rows: number, kinds: number, queued: number) =>
+      `固定判定・ルールで ${rows} 件の投稿と ${kinds} 種類の異常を処理しました。${queued} 種類はバックグラウンドで AI が処理中です。しばらくしてから再読み込みしてください`,
   },
 
   loginAlert: {
@@ -1281,6 +1299,10 @@ const en: Dict = {
     hits: (n: number) => `applied ${n}×`,
     retry: "Retry",
     giveUp: "Handle manually",
+    expired: "Ended",
+    gone: "Removed",
+    alreadyEntered: "Already entered",
+    needsCode: "Write a pattern",
     remove: "Delete",
   },
 
@@ -1299,6 +1321,11 @@ const en: Dict = {
     noop: "Already handled",
     failed: "Request failed",
     notePrefix: "AI: ",
+    pageResolved: (n: number) => `Resolved (${n} entries updated)`,
+    pageNeedsCode: "AI says this is a new page layout; a pattern is needed",
+    pageAll: "Hand all to AI",
+    pageSweep: (rows: number, kinds: number, queued: number) =>
+      `Fixed rules handled ${rows} entries and ${kinds} anomaly types; ${queued} types queued for AI in the background — refresh shortly`,
   },
 
   loginAlert: {

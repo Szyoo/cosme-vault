@@ -13,6 +13,7 @@ import { notifyNeedsChoice } from "@/lib/bark.ts";
 import { pushOnce } from "@/lib/notify.ts";
 import { notifyLoginNeeded, notifyLoginRecovered } from "@/lib/session.ts";
 import { aiEnabled, autoAllowed, solveFailed, solveNeedsChoice } from "@/lib/ai-solve.ts";
+import { solveAnomaly } from "@/lib/anomaly-solve.ts";
 import { db, schema } from "@/db/index.ts";
 import { publish } from "@/lib/events.ts";
 
@@ -97,20 +98,29 @@ export async function POST(req: Request): Promise<NextResponse> {
       .catch(() => undefined);
   }
 
-  // 未知页面模式 → 提醒补 pattern（诊断包已落库）。
+  // 未知页面模式 → 先交 AI 看现场（重试 / 已结束 / 已下架 / 已应募 / 要写代码），
+  // 只有 AI 判断要补 pattern、或 AI 不可用时才推送。
   // 按**异常指纹**限频：同一种异常不管撞了多少个奖品，一周只推一条（见 lib/notify.ts）
   for (const item of effects.unknownPattern) {
     const info = describe(item.accountId, item.presentId);
-    await pushOnce("unknown", item.fingerprint, {
-      title: "遇到未知页面模式",
-      subtitle: info.accountLabel,
-      body: `「${info.presentName}」等已安全中止（这种页面累计 ${item.seenCount} 次），需补一个 pattern`,
-      // ⚠️ 落点必须是真实存在的路由：这里曾写 `/presents`（根本没有这个页面），
-      // 推送点开一律 404（用户从 Bark 点进来撞上了）。现场在诊断页。
-      url: `${base}/diagnostics`,
-      group: "诊断",
-      level: "active",
-    });
+    const pushUnknown = (why: string | null) =>
+      pushOnce("unknown", item.fingerprint, {
+        title: "遇到未知页面模式",
+        subtitle: info.accountLabel,
+        body: `「${info.presentName}」等已安全中止（这种页面累计 ${item.seenCount} 次），需补一个 pattern${why ? `。${why}` : ""}`,
+        // ⚠️ 落点必须是真实存在的路由：这里曾写 `/presents`（根本没有这个页面），
+        // 推送点开一律 404（用户从 Bark 点进来撞上了）。现场在诊断页。
+        url: `${base}/diagnostics`,
+        group: "诊断",
+        level: "active",
+      });
+    if (!aiEnabled()) {
+      await pushUnknown(null);
+      continue;
+    }
+    void solveAnomaly(item.fingerprint)
+      .then((r) => (r.outcome === "resolved" || r.outcome === "noop" ? undefined : pushUnknown(r.note)))
+      .catch(() => pushUnknown(null));
   }
 
   // 登录失效 / 恢复 → 推送（失效推一次，之后由定时批次限频重提醒）

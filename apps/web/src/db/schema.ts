@@ -200,6 +200,11 @@ export const anomalies = sqliteTable("anomalies", {
   lastSeenAt: text("last_seen_at").notNull(),
   /** 人工标记已处理的时刻；非空则不在诊断页的待处理列表里 */
   resolvedAt: text("resolved_at"),
+  /** 自动交给 AI 的次数（封顶见 lib/anomaly-solve.ts） */
+  aiAttempts: integer("ai_attempts").notNull().default(0),
+  /** AI / 固定判定的结论：retry · expired · gone · alreadyEntered · needsCode */
+  aiVerdict: text("ai_verdict"),
+  aiNote: text("ai_note"),
 });
 
 /**
@@ -210,7 +215,7 @@ export const anomalies = sqliteTable("anomalies", {
  */
 export const aiRules = sqliteTable("ai_rules", {
   id: integer("id").primaryKey({ autoIncrement: true }),
-  kind: text("kind", { enum: ["choice", "failure"] }).notNull(),
+  kind: text("kind", { enum: ["choice", "failure", "page"] }).notNull(),
   signature: text("signature").notNull().unique(),
   /** 人看的题干 / 错误摘要 */
   prompt: text("prompt").notNull(),

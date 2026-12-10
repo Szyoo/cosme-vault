@@ -9,7 +9,7 @@ import { useT } from "@/i18n/context.tsx";
 
 interface Rule {
   id: number;
-  kind: "choice" | "failure";
+  kind: "choice" | "failure" | "page";
   prompt: string;
   answer: string;
   reason: string | null;
@@ -31,8 +31,25 @@ export function AiRules() {
   if (!rules || rules.length === 0) return null;
 
   const answerText = (r: Rule): string => {
-    if (r.kind === "choice") return r.answer;
-    return r.answer === "retry" ? t.aiRules.retry : t.aiRules.giveUp;
+    switch (r.kind) {
+      case "choice":
+        return r.answer;
+      case "failure":
+        return r.answer === "retry" ? t.aiRules.retry : t.aiRules.giveUp;
+      case "page":
+        switch (r.answer) {
+          case "retry":
+            return t.aiRules.retry;
+          case "expired":
+            return t.aiRules.expired;
+          case "gone":
+            return t.aiRules.gone;
+          case "alreadyEntered":
+            return t.aiRules.alreadyEntered;
+          default:
+            return t.aiRules.needsCode;
+        }
+    }
   };
 
   return (

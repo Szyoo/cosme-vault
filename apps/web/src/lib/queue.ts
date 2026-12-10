@@ -7,6 +7,7 @@ import { and, eq, lt } from "drizzle-orm";
 import { isLoginWallFailure, type Job, type JobReport } from "@cosme/contract";
 import { db, schema } from "@/db/index.ts";
 import { dispatchPendingDraws, dispatchResolvedDraw, inheritedChoices } from "@/lib/dispatch.ts";
+import { applyVerdictToRow, verdictAtReport } from "@/lib/anomaly-solve.ts";
 import { nextStamp } from "@/lib/stamp.ts";
 import { clearLoginNeeded, markLoginNeeded, requeueLoginWallFailures } from "@/lib/session.ts";
 
@@ -564,6 +565,20 @@ export function applyReport(report: JobReport): ReportEffects {
         //   再次出现  → 同样的页面又来了，说明可复现、不是偶发 → 交人工
         const d = outcome.diagnostics;
         const fp = d.fingerprint || d.url;
+        // 特征明确的页面（拦截页 / 跳到品牌首页）与终态规则：直接落状态，不进异常表、不推送
+        const known = verdictAtReport({ url: d.url, title: d.title });
+        if (known && row) {
+          applyVerdictToRow(tx, row.id, known);
+          tx.insert(schema.runnerLogs)
+            .values({
+              jobId: report.jobId,
+              at: new Date().toISOString(),
+              level: "info",
+              text: `未知页面按${known.by === "fixed" ? "固定判定" : "规则"}处理：${known.action}（${known.reason}）`,
+            })
+            .run();
+          return;
+        }
         const existing = tx.select().from(schema.anomalies).where(eq(schema.anomalies.fingerprint, fp)).get();
         const now = new Date().toISOString();
         if (existing) {
@@ -571,6 +586,8 @@ export function applyReport(report: JobReport): ReportEffects {
             .set({
               seenCount: existing.seenCount + 1,
               lastSeenAt: now,
+              // 处理过又撞上 → 重新挂回诊断页（AI 次数照旧累计，封顶后只交人）
+              resolvedAt: null,
               // 现场只在首次存（省空间）；截图缺失时后续补上
               screenshot: existing.screenshot ?? d.screenshot ?? null,
               htmlSnapshot: existing.htmlSnapshot ?? d.htmlSnapshot ?? null,

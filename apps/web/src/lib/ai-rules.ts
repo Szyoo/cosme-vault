@@ -24,6 +24,23 @@ export function failureSignature(pattern: string | null, error: string | null): 
   return `failure:${pattern ?? "-"}::${e}`;
 }
 
+/**
+ * 页面签名（诊断页异常）：标题 + 网址形态。数字一律抹成 #，查询串去掉——
+ * 「品牌 A 的活动页」与「品牌 B 的活动页」形态相同，就能共用一条规则。
+ */
+export function pageSignature(d: { url: string; title: string }): string {
+  let shape = d.url;
+  try {
+    const u = new URL(d.url);
+    shape = `${u.host}${u.pathname}`;
+  } catch {
+    /* 非法网址原样用 */
+  }
+  shape = shape.replace(/\d+/g, "#");
+  const title = norm(d.title).replace(/\d+/g, "#").slice(0, 120);
+  return `page:${title}::${shape}`;
+}
+
 /** 按规则给一道题找答案（返回当前选项的 id）；没有规则或文本对不上返回 null */
 export function ruleAnswer(c: PendingChoice): string | null {
   const rule = db.select().from(schema.aiRules).where(eq(schema.aiRules.signature, choiceSignature(c))).get();
@@ -41,7 +58,7 @@ export function touchRule(signature: string): void {
 
 /** 写入 / 覆盖一条规则 */
 export function saveRule(r: {
-  kind: "choice" | "failure";
+  kind: "choice" | "failure" | "page";
   signature: string;
   prompt: string;
   answer: string;

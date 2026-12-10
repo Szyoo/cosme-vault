@@ -60,6 +60,8 @@ export async function GET(): Promise<NextResponse> {
       seenCount: a.seenCount,
       firstSeenAt: a.firstSeenAt,
       lastSeenAt: a.lastSeenAt,
+      aiVerdict: a.aiVerdict,
+      aiNote: a.aiNote,
       affected: affected.map((r) => ({
         presentId: r.presentId,
         accountId: r.accountId,
