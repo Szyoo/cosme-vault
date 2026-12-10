@@ -11,6 +11,7 @@ import { inspectPage } from "../inspect.ts";
 import { isEnqSurveyPattern } from "./is-enq-survey.ts";
 import { presentBlogPattern } from "./present-blog.ts";
 import { tieupCampaignPattern } from "./tieup-campaign.ts";
+import { tieupHubPattern } from "./tieup-hub.ts";
 import type { FlowPattern } from "./types.ts";
 
 /**
@@ -20,7 +21,8 @@ import type { FlowPattern } from "./types.ts";
  * 而 is-enq-survey 的识别条件里包含「页面有 /enquete/confirm 表单」这种较宽的判断。
  */
 // tieup 放最前：它按 URL 精确匹配 /brands/<id>/tieup/…，绝不会误认别人的页面
-export const PATTERNS: readonly FlowPattern[] = [tieupCampaignPattern, presentBlogPattern, isEnqSurveyPattern];
+// tieup-hub 只认 /tieup/<code>/page/page.html（不带 /brands/），与 tieup 互不重叠
+export const PATTERNS: readonly FlowPattern[] = [tieupHubPattern, tieupCampaignPattern, presentBlogPattern, isEnqSurveyPattern];
 
 export interface PatternMatch {
   pattern: FlowPattern;
@@ -53,7 +55,12 @@ export async function collectDiagnostics(
   const [title, bodyExcerpt, elements] = await Promise.all([
     page.title().catch(() => ""),
     page
-      .evaluate(() => document.body.innerText.replace(/\s+/g, " ").slice(0, 1200))
+      .evaluate(() => {
+        const head = document.body.innerText.replace(/\s+/g, " ").slice(0, 1200);
+        // 博客文章的奖品栏在正文末尾，截取不到——单独附上（AI 判断与人看现场都要靠它）
+        const present = document.querySelector("section.article-present")?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+        return present ? `${head} …【奖品栏】${present.slice(0, 600)}` : head;
+      })
       .catch(() => ""),
     inspectPage(page).catch(() => []),
   ]);

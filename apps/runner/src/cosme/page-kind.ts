@@ -48,7 +48,7 @@ export async function classifyPage(page: Page): Promise<PageVerdict> {
   if (/(^|\/\/)auth\.cosme\.net/.test(url) || /\/isauth\/login/.test(url)) {
     return { kind: "loginWall", evidence: `URL 落在授权服务器：${url}` };
   }
-  const { body, hasApplyEntry } = await page
+  const { body, hasApplyEntry, presentNote, blogEntry } = await page
     .evaluate(() => {
       const text = document.body?.innerText?.replace(/\s+/g, " ").slice(0, 3000) ?? "";
       // 可点击的应募入口是否还在：只看 a / button / input（含图片按钮的 alt），
@@ -62,9 +62,14 @@ export async function classifyPage(page: Page): Promise<PageVerdict> {
           el instanceof HTMLInputElement ? `${el.value ?? ""} ${el.alt ?? ""}` : (el.innerText ?? "");
         return APPLY.test(label);
       });
-      return { body: text, hasApplyEntry: entry };
+      // 博客文章的奖品栏（section.article-present）：状态文案在正文**末尾**，
+      // 长文章里远超上面 3000 字的截取范围，单独读（2026-12-10，6 篇已结束的文章被报成未知页面）
+      const presentNote =
+        document.querySelector("section.article-present .article-present-application-text")?.textContent?.trim() ?? "";
+      const blogEntry = !!document.querySelector('a[href*="/present-blog/"]');
+      return { body: text, hasApplyEntry: entry, presentNote, blogEntry };
     })
-    .catch(() => ({ body: "", hasApplyEntry: false }));
+    .catch(() => ({ body: "", hasApplyEntry: false, presentNote: "", blogEntry: false }));
   if (LOGIN_TEXT.test(body)) {
     return { kind: "loginWall", evidence: `正文含登录墙文案：${LOGIN_TEXT.exec(body)?.[0]}` };
   }
@@ -76,6 +81,10 @@ export async function classifyPage(page: Page): Promise<PageVerdict> {
   // 实证（2026-08-26 复核 55 条 expired）：真结束的详情页应募入口一定没了
   // （bp-31867/31876/31898 均验证），而 PR 页误扫场景本活动的「今すぐ応募」还在。
   // 入口还在就不定案，交给模式照常走流程——真结束了后续自然走不通，会回到兜底阶梯。
+  // 2a. 博客奖品栏明确写着结束、页面上也没有 present-blog 应募入口 → 结构性证据，直接定案
+  if (ENDED_TEXT.test(presentNote) && !blogEntry) {
+    return { kind: "ended", evidence: `文章奖品栏注明：${presentNote.slice(0, 60)}` };
+  }
   if (ENDED_TEXT.test(body) && !hasApplyEntry) {
     return { kind: "ended", evidence: `正文含结束文案：${ENDED_TEXT.exec(body)?.[0]}，且页面已无应募入口` };
   }
