@@ -9,7 +9,8 @@ import { and, eq } from "drizzle-orm";
 import { JobReport } from "@cosme/contract";
 import { checkRunnerAuth } from "@/lib/runner-auth.ts";
 import { applyReport } from "@/lib/queue.ts";
-import { notifyNeedsChoice, sendBark } from "@/lib/bark.ts";
+import { notifyNeedsChoice } from "@/lib/bark.ts";
+import { pushOnce } from "@/lib/notify.ts";
 import { notifyLoginNeeded, notifyLoginRecovered } from "@/lib/session.ts";
 import { aiEnabled, autoAllowed, solveFailed, solveNeedsChoice } from "@/lib/ai-solve.ts";
 import { db, schema } from "@/db/index.ts";
@@ -57,6 +58,7 @@ export async function POST(req: Request): Promise<NextResponse> {
       notifyNeedsChoice({
         accountLabel: info.accountLabel,
         presentName: info.presentName,
+        presentId: item.presentId,
         choiceUrl: `${base}/choices/${item.presentId}?account=${item.accountId}`,
       });
 
@@ -77,7 +79,7 @@ export async function POST(req: Request): Promise<NextResponse> {
     if (!autoAllowed(item.accountId, item.presentId)) continue;
     const info = describe(item.accountId, item.presentId);
     const pushFailed = (why: string) =>
-      sendBark({
+      pushOnce("failed", `${item.accountId}:${item.presentId}`, {
         title: "投递失败，需要人工确认",
         subtitle: info.accountLabel,
         body: `「${info.presentName}」${why}`,
@@ -95,18 +97,19 @@ export async function POST(req: Request): Promise<NextResponse> {
       .catch(() => undefined);
   }
 
-  // 未知页面模式 → 提醒补 pattern（诊断包已落库）
+  // 未知页面模式 → 提醒补 pattern（诊断包已落库）。
+  // 按**异常指纹**限频：同一种异常不管撞了多少个奖品，一周只推一条（见 lib/notify.ts）
   for (const item of effects.unknownPattern) {
     const info = describe(item.accountId, item.presentId);
-    await sendBark({
+    await pushOnce("unknown", item.fingerprint, {
       title: "遇到未知页面模式",
       subtitle: info.accountLabel,
-      body: `「${info.presentName}」已安全中止，现场已存，需补一个 pattern`,
+      body: `「${info.presentName}」等已安全中止（这种页面累计 ${item.seenCount} 次），需补一个 pattern`,
       // ⚠️ 落点必须是真实存在的路由：这里曾写 `/presents`（根本没有这个页面），
       // 推送点开一律 404（用户从 Bark 点进来撞上了）。现场在诊断页。
       url: `${base}/diagnostics`,
-      group: info.accountLabel,
-      level: "timeSensitive",
+      group: "诊断",
+      level: "active",
     });
   }
 

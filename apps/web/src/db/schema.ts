@@ -222,3 +222,14 @@ export const aiRules = sqliteTable("ai_rules", {
   lastUsedAt: text("last_used_at"),
 });
 
+
+/**
+ * 推送闸门的记录：同一件事（key）在冷却期内只推一次（见 lib/notify.ts）。
+ * 2026-12-10：同一种异常 / 同一条失败随每轮批次反复推送，手机被刷屏。
+ */
+export const pushLog = sqliteTable("push_log", {
+  key: text("key").primaryKey(),
+  lastSentAt: text("last_sent_at").notNull(),
+  /** 冷却期内被压下的次数（下次推送时带上「期间又出现 N 次」） */
+  suppressed: integer("suppressed").notNull().default(0),
+});

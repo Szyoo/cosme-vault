@@ -14,12 +14,9 @@
  */
 import { and, eq, isNotNull, isNull, like, or } from "drizzle-orm";
 import { db, schema } from "@/db/index.ts";
-import { sendBark } from "@/lib/bark.ts";
+import { pushOnce } from "@/lib/notify.ts";
 
-/** 同一账号的「登录失效」提醒最短间隔 */
-const REMIND_EVERY_MS = 12 * 3600 * 1000;
-
-type DbLike = Pick<typeof db, "select" | "update">;
+type DbLike = Pick<typeof db, "select" | "update" | "delete">;
 
 /** 账号是否在等人重新登录 */
 export function isLoginNeeded(accountId: string, tx: DbLike = db): boolean {
@@ -69,6 +66,8 @@ export function clearLoginNeeded(accountId: string, tx: DbLike = db): boolean {
     .set({ loginNeededAt: null, loginRemindedAt: null })
     .where(and(eq(schema.accounts.id, accountId), isNotNull(schema.accounts.loginNeededAt)))
     .run();
+  // 恢复后清掉登录提醒的冷却：下次再失效要能立刻提醒，不被上一轮的 12 小时挡住
+  if (res.changes > 0) tx.delete(schema.pushLog).where(eq(schema.pushLog.key, `login:${accountId}`)).run();
   return res.changes > 0;
 }
 
@@ -80,7 +79,8 @@ function baseUrl(): string {
 export async function notifyLoginNeeded(accountId: string): Promise<void> {
   const acc = db.select().from(schema.accounts).where(eq(schema.accounts.id, accountId)).get();
   if (!acc) return;
-  const ok = await sendBark({
+  // 同一账号 12 小时内只推一次（推送闸门，见 lib/notify.ts）
+  const ok = await pushOnce("login", accountId, {
     title: "登录失效，抽取已暂停",
     subtitle: acc.label,
     body: "点此打开控制台，一键激活登录；然后到常驻 Mac 前完成登录",
@@ -100,7 +100,7 @@ export async function notifyLoginNeeded(accountId: string): Promise<void> {
 export async function notifyLoginRecovered(accountId: string, dispatched: number): Promise<void> {
   const acc = db.select().from(schema.accounts).where(eq(schema.accounts.id, accountId)).get();
   if (!acc) return;
-  await sendBark({
+  await pushOnce("recovered", accountId, {
     title: "登录已恢复",
     subtitle: acc.label,
     body: dispatched > 0 ? `已自动恢复抽取，补派 ${dispatched} 个待抽奖品` : "已自动恢复抽取",
@@ -110,16 +110,8 @@ export async function notifyLoginRecovered(accountId: string, dispatched: number
   });
 }
 
-/**
- * 对仍在等登录、且距上次提醒超过间隔的账号再推一次（定时批次里调用，fire-and-forget）。
- * 从未提醒过（loginRemindedAt 为空，如迁移回填的）也会推。
- */
+/** 对仍在等登录的账号再提醒（定时批次里调用，fire-and-forget）；频率由推送闸门控制 */
 export function remindLoginNeeded(): void {
   const rows = db.select().from(schema.accounts).where(isNotNull(schema.accounts.loginNeededAt)).all();
-  const now = Date.now();
-  for (const a of rows) {
-    const last = a.loginRemindedAt ? new Date(a.loginRemindedAt).getTime() : 0;
-    if (now - last < REMIND_EVERY_MS) continue;
-    void notifyLoginNeeded(a.id);
-  }
+  for (const a of rows) void notifyLoginNeeded(a.id);
 }

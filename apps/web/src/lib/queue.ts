@@ -223,7 +223,7 @@ export interface ReportEffects {
   /** 需要用户在网页上做选择的奖品 */
   needsChoice: { accountId: string; presentId: string }[];
   /** 遇到未知页面模式（需要补 pattern） */
-  unknownPattern: { accountId: string; presentId: string }[];
+  unknownPattern: { accountId: string; presentId: string; fingerprint: string; seenCount: number }[];
   /** 投递失败（含结果未知），交 AI 判断下一步 */
   failed: { accountId: string; presentId: string }[];
   /** 自动派发出去的 draw 任务数 */
@@ -598,7 +598,12 @@ export function applyReport(report: JobReport): ReportEffects {
         // 这个「奖品 × 账号」组合此前撞过同一指纹吗？撞过就是可复现
         const seenBefore = !!existing;
         if (seenBefore) {
-          effects.unknownPattern.push({ accountId: p.accountId, presentId: p.presentId });
+          effects.unknownPattern.push({
+            accountId: p.accountId,
+            presentId: p.presentId,
+            fingerprint: fp,
+            seenCount: existing.seenCount + 1,
+          });
         } else {
           // 首次：自动重试一次，别惊动人
           tx.update(schema.accountPresents)

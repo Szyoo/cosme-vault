@@ -61,9 +61,12 @@ export async function sendBark(opts: BarkOptions): Promise<boolean> {
 export async function notifyNeedsChoice(params: {
   accountLabel: string;
   presentName: string;
+  presentId: string;
   choiceUrl: string;
 }): Promise<boolean> {
-  return sendBark({
+  // 同一奖品 24 小时内只推一次（推送闸门，见 lib/notify.ts）
+  const { pushOnce } = await import("@/lib/notify.ts");
+  return pushOnce("choice", params.presentId, {
     title: "需要选择奖品",
     subtitle: params.accountLabel,
     body: `「${params.presentName}」有多个选项，点此选择`,
