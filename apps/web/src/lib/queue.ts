@@ -8,7 +8,7 @@ import { isLoginWallFailure, type Job, type JobReport } from "@cosme/contract";
 import { db, schema } from "@/db/index.ts";
 import { dispatchPendingDraws, dispatchResolvedDraw, inheritedChoices } from "@/lib/dispatch.ts";
 import { nextStamp } from "@/lib/stamp.ts";
-import { clearLoginNeeded, markLoginNeeded } from "@/lib/session.ts";
+import { clearLoginNeeded, markLoginNeeded, requeueLoginWallFailures } from "@/lib/session.ts";
 
 /** 卡死判定阈值：超过这么久还是 running 的任务视为 runner 已崩溃 */
 const STALE_RUNNING_MS = 15 * 60 * 1000;
@@ -224,6 +224,8 @@ export interface ReportEffects {
   needsChoice: { accountId: string; presentId: string }[];
   /** 遇到未知页面模式（需要补 pattern） */
   unknownPattern: { accountId: string; presentId: string }[];
+  /** 投递失败（含结果未知），交 AI 判断下一步 */
+  failed: { accountId: string; presentId: string }[];
   /** 自动派发出去的 draw 任务数 */
   dispatchedDraws: number;
   /** 刚刚撞到登录墙、转入「登录失效」的账号（要推送提醒） */
@@ -234,7 +236,7 @@ export interface ReportEffects {
 
 /** 处理 runner 上报的结果：落 job 结果 + 回写业务表 + 事件驱动地派发后续任务 */
 export function applyReport(report: JobReport): ReportEffects {
-  const effects: ReportEffects = { needsChoice: [], unknownPattern: [], dispatchedDraws: 0, loginNeeded: [], loginRecovered: [] };
+  const effects: ReportEffects = { needsChoice: [], unknownPattern: [], failed: [], dispatchedDraws: 0, loginNeeded: [], loginRecovered: [] };
   db.transaction((tx) => {
     tx.update(schema.jobs)
       .set({
@@ -285,6 +287,7 @@ export function applyReport(report: JobReport): ReportEffects {
             // 登录失效的账号被证明重新登录了 → 清标记，并立刻把被暂停的待抽补派出去，
             // 不必等下一个定时批次。先清标记再派发（派发函数见标记会直接返回）。
             if (clearLoginNeeded(pl.accountId, tx)) {
+              requeueLoginWallFailures(pl.accountId, tx);
               const n = dispatchPendingDraws(pl.accountId, "cron", tx, {
                 id: randomUUID(),
                 kind: "draw",
@@ -510,6 +513,8 @@ export function applyReport(report: JobReport): ReportEffects {
           ),
         )
         .run();
+
+      if (outcome.status === "failed") effects.failed.push({ accountId: p.accountId, presentId: p.presentId });
 
       if (outcome.status === "needsChoice") {
         // ⚠️ 兜底：别的账号**已经选过**这个奖品 → 沿用并自动重投，不推送、不挂给用户。

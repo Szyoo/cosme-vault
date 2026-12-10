@@ -79,6 +79,10 @@ export const accountPresents = sqliteTable(
     resolvedChoices: text("resolved_choices"),
     error: text("error"),
     drawnAt: text("drawn_at"),
+    /** 已交给 AI 处理的次数（自动处理最多 2 次，防止「AI 重投 → 又失败 → 再交 AI」循环） */
+    aiAttempts: integer("ai_attempts").notNull().default(0),
+    /** AI 最近一次处理的结论（做了什么、为什么），界面上展示 */
+    aiNote: text("ai_note"),
     updatedAt: text("updated_at").notNull().default(sql`(datetime('now'))`),
   },
   (t) => [uniqueIndex("account_present_uq").on(t.accountId, t.presentId)],
@@ -197,3 +201,24 @@ export const anomalies = sqliteTable("anomalies", {
   /** 人工标记已处理的时刻；非空则不在诊断页的待处理列表里 */
   resolvedAt: text("resolved_at"),
 });
+
+/**
+ * 「交给 AI」沉淀下来的作答规则：同一道题（题干 + 选项文本的签名）答过一次，下次直接套用，不再问 AI。
+ * - kind=choice：answer 是选项**文本**（选项 id 每份问卷都不同，文本才稳定）
+ * - kind=failure：answer 是对某类失败（错误指纹）的处置 retry / giveUp
+ * source：ai = AI 作答；manual = 用户在选择页亲手选的（优先级相同，后写覆盖前写）。
+ */
+export const aiRules = sqliteTable("ai_rules", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  kind: text("kind", { enum: ["choice", "failure"] }).notNull(),
+  signature: text("signature").notNull().unique(),
+  /** 人看的题干 / 错误摘要 */
+  prompt: text("prompt").notNull(),
+  answer: text("answer").notNull(),
+  reason: text("reason"),
+  source: text("source", { enum: ["ai", "manual"] }).notNull(),
+  hits: integer("hits").notNull().default(0),
+  createdAt: text("created_at").notNull(),
+  lastUsedAt: text("last_used_at"),
+});
+

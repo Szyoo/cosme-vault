@@ -12,7 +12,7 @@
  *
  * 登录本身必须人在常驻 Mac 前完成（reCAPTCHA，密码不会被代填），这里只负责暂停、提醒与恢复。
  */
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, like, or } from "drizzle-orm";
 import { db, schema } from "@/db/index.ts";
 import { sendBark } from "@/lib/bark.ts";
 
@@ -39,6 +39,27 @@ export function markLoginNeeded(accountId: string, tx: DbLike = db): boolean {
     .where(and(eq(schema.accounts.id, accountId), isNull(schema.accounts.loginNeededAt)))
     .run();
   return res.changes > 0;
+}
+
+/**
+ * 登录恢复后，把因登录墙而失败（被弹到授权服务器 / 登录墙文案）的记录放回待抽，随后一并补派。
+ * 这类失败与奖品本身无关，不必人工确认；重投也安全（已应募的 runner 会识别并跳过）。
+ */
+export function requeueLoginWallFailures(accountId: string, tx: DbLike = db): void {
+  tx.update(schema.accountPresents)
+    .set({ status: "pending", error: null, updatedAt: new Date().toISOString() })
+    .where(
+      and(
+        eq(schema.accountPresents.accountId, accountId),
+        eq(schema.accountPresents.status, "failed"),
+        or(
+          like(schema.accountPresents.error, "%授权服务器%"),
+          like(schema.accountPresents.error, "%登录墙文案%"),
+          like(schema.accountPresents.error, "账号未登录%"),
+        ),
+      ),
+    )
+    .run();
 }
 
 /** 清除登录失效；返回是否真的清掉了一个（调用方据此决定要不要恢复派发） */

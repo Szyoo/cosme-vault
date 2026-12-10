@@ -11,6 +11,7 @@ import { checkRunnerAuth } from "@/lib/runner-auth.ts";
 import { applyReport } from "@/lib/queue.ts";
 import { notifyNeedsChoice, sendBark } from "@/lib/bark.ts";
 import { notifyLoginNeeded, notifyLoginRecovered } from "@/lib/session.ts";
+import { aiEnabled, autoAllowed, solveFailed, solveNeedsChoice } from "@/lib/ai-solve.ts";
 import { db, schema } from "@/db/index.ts";
 import { publish } from "@/lib/events.ts";
 
@@ -52,11 +53,46 @@ export async function POST(req: Request): Promise<NextResponse> {
     if (others.length > 0) continue;
 
     const info = describe(item.accountId, item.presentId);
-    await notifyNeedsChoice({
-      accountLabel: info.accountLabel,
-      presentName: info.presentName,
-      choiceUrl: `${base}/choices/${item.presentId}?account=${item.accountId}`,
-    });
+    const pushChoice = () =>
+      notifyNeedsChoice({
+        accountLabel: info.accountLabel,
+        presentName: info.presentName,
+        choiceUrl: `${base}/choices/${item.presentId}?account=${item.accountId}`,
+      });
+
+    // 还有自动额度 → 先按规则、再交 AI 选并自动重投，不打扰人；
+    // AI 不可用 / 回复不合格 / 判断需要人 → 才回落到 Bark 推送。后台跑，不拖住 runner 的上报。
+    // 规则不依赖 AI：人选过的题照样自动套用，所以这里只看自动额度
+    if (autoAllowed(item.accountId, item.presentId)) {
+      void solveNeedsChoice(item.presentId)
+        .then((r) => (r.outcome === "choiceApplied" || r.outcome === "noop" ? undefined : pushChoice()))
+        .catch(() => pushChoice());
+    } else {
+      await pushChoice();
+    }
+  }
+
+  // 投递失败 → 交 AI 判断重投 / 已应募 / 交人；AI 说要人处理才推送
+  for (const item of effects.failed) {
+    if (!autoAllowed(item.accountId, item.presentId)) continue;
+    const info = describe(item.accountId, item.presentId);
+    const pushFailed = (why: string) =>
+      sendBark({
+        title: "投递失败，需要人工确认",
+        subtitle: info.accountLabel,
+        body: `「${info.presentName}」${why}`,
+        url: `${base}/`,
+        group: info.accountLabel,
+        level: "active",
+      });
+    void solveFailed(item.accountId, item.presentId)
+      .then((r) => {
+        if (r.outcome === "gaveUp") return pushFailed(r.note ?? "AI 建议人工处理");
+        // 没配 AI 时保持原行为（不推送，首页提醒卡里交人）；配了却不可用才推
+        if ((r.outcome === "unavailable" || r.outcome === "badOutput") && aiEnabled()) return pushFailed("AI 暂时无法判断");
+        return undefined;
+      })
+      .catch(() => undefined);
   }
 
   // 未知页面模式 → 提醒补 pattern（诊断包已落库）

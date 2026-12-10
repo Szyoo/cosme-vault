@@ -14,6 +14,7 @@ import { fmtDateTime } from "@/lib/when.ts";
 import type { Dict } from "@/i18n/dict.ts";
 import { DrawOneButton } from "./draw-one.tsx";
 import { ResolveButtons } from "../../resolve-buttons.tsx";
+import { AiButton } from "../../ai-button.tsx";
 import { GoneFix } from "../../gone-fix.tsx";
 import { Icon } from "../../lucide-icon.tsx";
 import { sourceOf, statusOf } from "../../labels.ts";
@@ -111,6 +112,7 @@ export function PresentDetailBody({ presentId, t }: { presentId: string; t: Dict
                     {l.pattern && <span className="row-sub mono">{l.pattern}</span>}
                   </span>
                   <span className="row-end">
+                    {l.status === "needsChoice" && <AiButton accountId={l.accountId} presentId={present.id} />}
                     {l.status === "needsChoice" && (
                       <Link className="btn-ghost btn-small" href={`/choices/${present.id}?account=${l.accountId}`}>
                         {t.choice.goChoose}

@@ -13,6 +13,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useT } from "@/i18n/context.tsx";
 import { Icon } from "./lucide-icon.tsx";
+import { AiButton } from "./ai-button.tsx";
 
 export function ResolveButtons({
   accountId,
@@ -59,6 +60,8 @@ export function ResolveButtons({
           <Icon name="external-link" />
         </a>
       )}
+      {/* 交给 AI：让它看日志判断重投 / 已应募 / 交人（未配置 bridge 时不渲染） */}
+      <AiButton accountId={accountId} presentId={presentId} ghost={false} />
       {/* 重投是首选：runner 现在能在问卷页识别出已应募并跳过，不会重复提交 */}
       <button
         type="button"

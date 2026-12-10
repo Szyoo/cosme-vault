@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db/index.ts";
 import { dispatchPendingDraws } from "@/lib/dispatch.ts";
-import { clearLoginNeeded } from "@/lib/session.ts";
+import { clearLoginNeeded, requeueLoginWallFailures } from "@/lib/session.ts";
 import { publish } from "@/lib/events.ts";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +24,7 @@ export async function POST(
   if (!acc) return NextResponse.json({ error: "账号不存在" }, { status: 404 });
 
   clearLoginNeeded(id);
+  requeueLoginWallFailures(id);
   const dispatched = dispatchPendingDraws(id, "manual", db, { id: randomUUID(), kind: "draw" }).length;
   publish("queue");
   return NextResponse.json({ ok: true, dispatched });

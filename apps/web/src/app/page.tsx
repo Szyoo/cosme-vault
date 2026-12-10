@@ -35,6 +35,7 @@ import { PresentOverview } from "./present-overview.tsx";
 import { Landing } from "./landing.tsx";
 import { Icon } from "./lucide-icon.tsx";
 import { LoginAlertServer } from "./login-alert-server.tsx";
+import { AiAllButton } from "./ai-button.tsx";
 
 export const dynamic = "force-dynamic";
 
@@ -64,6 +65,7 @@ export default async function Home() {
       status: schema.accountPresents.status,
       pattern: schema.accountPresents.pattern,
       error: schema.accountPresents.error,
+      aiNote: schema.accountPresents.aiNote,
       name: schema.presents.name,
       brand: schema.presents.brand,
       imageUrl: schema.presents.imageUrl,
@@ -230,6 +232,7 @@ export default async function Home() {
         <section className="glass panel section">
           <div className="section-name">{t.attention.needsConfirm}</div>
           <p className="tiny muted">{t.attention.needsConfirmHint}</p>
+          <AiAllButton count={needsConfirm.length} />
           <div className="list gap u-mt-4">
             {needsConfirm.map((r) => (
               // 整块不能是 <a>：里面有按钮，嵌套交互元素点不准（奖品名单独给链接）
@@ -244,6 +247,7 @@ export default async function Home() {
                       {r.error}
                     </span>
                   )}
+                  {r.aiNote && <span className="row-sub">{t.ai.notePrefix}{r.aiNote}</span>}
                 </span>
                 <span className="row-end">
                   <ResolveButtons accountId={r.accountId} presentId={r.presentId} link={r.link} />

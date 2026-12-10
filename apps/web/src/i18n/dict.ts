@@ -359,6 +359,34 @@ const zh = {
     check: "去确认",
   },
 
+  aiRules: {
+    title: "作答规则",
+    hint: "AI 或你答过的题会存成规则，同一道题下次直接套用、不再问 AI。答错了就删掉，下次会重新交给 AI。",
+    byAi: "AI 作答",
+    byYou: "你选的",
+    hits: (n: number) => `已套用 ${n} 次`,
+    retry: "重新投递",
+    giveUp: "交人工处理",
+    remove: "删除",
+  },
+
+  ai: {
+    button: "交给 AI",
+    working: "AI 处理中…",
+    all: (n: number) => `全部交给 AI（${n}）`,
+    allDone: (done: number, total: number) => `已处理 ${done}/${total}，结果见各条下方`,
+    choiceApplied: "AI 已选好并重新投入",
+    retried: "AI 判断重新投递，已重新投入",
+    markedEntered: "AI 判断站点已应募，已记为已应募",
+    gaveUp: "AI 建议人工处理",
+    unavailable: "AI 暂时不可用（Bridge 离线、超时或额度不足）",
+    badOutput: "AI 回复不合格，请稍后再试或手动处理",
+    loginNeeded: "账号还没登录，先去激活登录",
+    noop: "已经被处理过了",
+    failed: "请求失败",
+    notePrefix: "AI：",
+  },
+
   loginAlert: {
     title: (n: number) => `${n} 个账号登录失效，抽取已暂停`,
     hint: "会话过期后继续投递只会逐个撞登录墙失败，所以已自动暂停（不再产生失败任务）。登录成功后会自动恢复，并补派被暂停的待抽奖品。",
@@ -795,6 +823,34 @@ const ja: Dict = {
     check: "確認する",
   },
 
+  aiRules: {
+    title: "回答ルール",
+    hint: "AI またはあなたが答えた設問はルールとして保存され、同じ設問は次回から AI に聞かずにそのまま適用されます。間違っていたら削除すると、次回は改めて AI に任せます。",
+    byAi: "AI の回答",
+    byYou: "あなたの選択",
+    hits: (n: number) => `${n} 回適用`,
+    retry: "再投稿",
+    giveUp: "手動対応",
+    remove: "削除",
+  },
+
+  ai: {
+    button: "AI に任せる",
+    working: "AI が処理中…",
+    all: (n: number) => `すべて AI に任せる（${n}）`,
+    allDone: (done: number, total: number) => `${done}/${total} 件を処理しました。結果は各行の下に表示されます`,
+    choiceApplied: "AI が選択し、再投入しました",
+    retried: "AI が再投稿と判断し、再投入しました",
+    markedEntered: "AI がサイト側で応募済みと判断し、応募済みにしました",
+    gaveUp: "AI は手動での対応を勧めています",
+    unavailable: "AI は一時的に利用できません（Bridge オフライン・タイムアウト・上限）",
+    badOutput: "AI の回答が不正です。しばらくして再試行するか手動で対応してください",
+    loginNeeded: "アカウントが未ログインです。先にログインを起動してください",
+    noop: "すでに処理済みです",
+    failed: "リクエストに失敗しました",
+    notePrefix: "AI：",
+  },
+
   loginAlert: {
     title: (n: number) => `${n} 件のアカウントのログインが失効し、応募を一時停止しました`,
     hint: "セッション切れのまま応募を続けても 1 件ずつログインの壁で失敗するだけなので、自動的に一時停止しています（失敗タスクは増えません）。ログイン成功後に自動で再開し、止めていた応募待ちを再投入します。",
@@ -1215,6 +1271,34 @@ const en: Dict = {
       "detects it on the survey page (no questions, no submit button) and skips without submitting. " +
       "Only repeated interruptions need you to check the original page yourself.",
     check: "Check",
+  },
+
+  aiRules: {
+    title: "Answer rules",
+    hint: "Questions answered by AI or by you are saved as rules and reused next time without asking AI. Delete a wrong one and the question goes back to AI next time.",
+    byAi: "answered by AI",
+    byYou: "chosen by you",
+    hits: (n: number) => `applied ${n}×`,
+    retry: "Retry",
+    giveUp: "Handle manually",
+    remove: "Delete",
+  },
+
+  ai: {
+    button: "Let AI handle it",
+    working: "AI working…",
+    all: (n: number) => `Let AI handle all (${n})`,
+    allDone: (done: number, total: number) => `Handled ${done}/${total}; results are shown under each row`,
+    choiceApplied: "AI made the choice and re-queued the draw",
+    retried: "AI decided to retry and re-queued the draw",
+    markedEntered: "AI found the site shows it as already entered and marked it so",
+    gaveUp: "AI recommends handling this manually",
+    unavailable: "AI is unavailable right now (bridge offline, timed out, or out of quota)",
+    badOutput: "AI returned an invalid answer; try again later or handle it manually",
+    loginNeeded: "The account is not logged in — activate login first",
+    noop: "Already handled",
+    failed: "Request failed",
+    notePrefix: "AI: ",
   },
 
   loginAlert: {

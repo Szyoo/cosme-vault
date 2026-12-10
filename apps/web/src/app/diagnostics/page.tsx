@@ -14,6 +14,7 @@ import { Nav } from "../nav.tsx";
 import { useT } from "@/i18n/context.tsx";
 import type { Dict } from "@/i18n/dict.ts";
 import { Icon } from "../lucide-icon.tsx";
+import { AiRules } from "./ai-rules.tsx";
 
 interface UnknownPattern {
   presentId: string;
@@ -130,6 +131,7 @@ export default function DiagnosticsPage() {
         </section>
       )}
 
+      <AiRules />
     </main>
   );
 }

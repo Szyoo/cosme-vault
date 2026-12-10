@@ -15,6 +15,7 @@ import { useT } from "@/i18n/context.tsx";
 import { useInModal, useCloseModal } from "../../modal-shell.tsx";
 import type { Dict } from "@/i18n/dict.ts";
 import { Icon } from "../../lucide-icon.tsx";
+import { AiButton } from "../../ai-button.tsx";
 
 /** 顶部返回条。选择页有多个状态分支，各自都要有出口，故抽成组件。 */
 function BackRow({ t }: { t: Dict }) {
@@ -288,6 +289,13 @@ export function ChoiceInner() {
       ))}
 
       {error && <p className="err-text">{error}</p>}
+
+      {/* 不想自己选：交给 AI 选并自动重投（未配置 bridge 时不渲染） */}
+      {accountId && (
+        <p>
+          <AiButton accountId={accountId} presentId={presentId} />
+        </p>
+      )}
 
       <button
         type="button"
