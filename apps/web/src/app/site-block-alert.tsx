@@ -1,18 +1,21 @@
-/** 「被站点拦截」横幅：说明抽取已暂停、之后会怎样，并提供「现在试一次」。 */
+/** 「抽取已暂停」横幅（被站点拦截 / 投递接连异常）：说明抽取已暂停、之后会怎样，并提供「现在试一次」。 */
 "use client";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import type { ProbeResult } from "@/lib/site-block.ts";
+import type { ProbeResult } from "@/lib/probe.ts";
+import type { PauseReason } from "@/lib/site-block.ts";
 import { useT } from "@/i18n/context.tsx";
 import { Icon } from "./lucide-icon.tsx";
 
 export function SiteBlockAlert({
+  reason,
   sinceAgo,
   pending,
   probing,
   runnerOnline,
 }: {
+  reason: PauseReason;
   sinceAgo: string;
   pending: number;
   probing: boolean;
@@ -54,9 +57,9 @@ export function SiteBlockAlert({
   return (
     <section className="callout warn section" id="site-block-alert">
       <div className="section-name">
-        <Icon name="triangle-alert" /> {t.siteBlock.title}
+        <Icon name="triangle-alert" /> {reason === "blocked" ? t.siteBlock.title : t.siteBlock.titleFailing}
       </div>
-      <p className="small">{t.siteBlock.hint}</p>
+      <p className="small">{reason === "blocked" ? t.siteBlock.hint : t.siteBlock.hintFailing}</p>
       <p className="small">
         {t.loginAlert.since(sinceAgo)}
         {pending > 0 && ` · ${t.loginAlert.pending(pending)}`}

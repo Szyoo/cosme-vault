@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "@/db/index.ts";
 import { formatAgo } from "@/lib/ago.ts";
 import { getRunnerStatus } from "@/lib/runner-status.ts";
-import { probeActive, siteBlockedAt } from "@/lib/site-block.ts";
+import { pauseReason, probeActive, siteBlockedAt } from "@/lib/site-block.ts";
 import { getT } from "@/i18n/server.ts";
 import { SiteBlockAlert } from "./site-block-alert.tsx";
 
@@ -18,6 +18,7 @@ export async function SiteBlockAlertServer() {
     .all().length;
   return (
     <SiteBlockAlert
+      reason={pauseReason()}
       sinceAgo={formatAgo(Date.now() - new Date(at).getTime(), t)}
       pending={pending}
       probing={probeActive()}

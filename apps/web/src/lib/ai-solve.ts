@@ -222,7 +222,12 @@ function isLoginWallError(error: string | null): boolean {
 }
 
 /** 处理一条失败（failed）的投递 */
-export async function solveFailed(accountId: string, presentId: string): Promise<SolveResult> {
+export async function solveFailed(
+  accountId: string,
+  presentId: string,
+  /** `now`：用户点了这一条的按钮，判断可重投就立刻投；否则只放回待抽，由定时批次按限量投 */
+  opts: { now?: boolean } = {},
+): Promise<SolveResult> {
   const key = `fail:${accountId}:${presentId}`;
   if (inflight.has(key)) return { outcome: "noop", note: null };
   inflight.add(key);
@@ -240,8 +245,10 @@ export async function solveFailed(accountId: string, presentId: string): Promise
         .set({ status: "pending", error: null, updatedAt: now })
         .where(eq(schema.accountPresents.id, row.id))
         .run();
-      const choices = row.resolvedChoices ? (JSON.parse(row.resolvedChoices) as Record<string, string>) : {};
-      dispatchResolvedDraw(accountId, presentId, choices);
+      if (opts.now) {
+        const choices = row.resolvedChoices ? (JSON.parse(row.resolvedChoices) as Record<string, string>) : {};
+        dispatchResolvedDraw(accountId, presentId, choices);
+      }
       publish("queue");
       return { outcome: "retried", note };
     };

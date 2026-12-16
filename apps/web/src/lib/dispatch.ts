@@ -11,10 +11,12 @@
  * 站点拦截 runner 期间一律不派发（见 lib/site-block.ts）。
  */
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, gte, inArray, sql } from "drizzle-orm";
+import { isLoginWallFailure } from "@cosme/contract";
 import { db, schema } from "@/db/index.ts";
 import { isPeriodExpired, normalizePeriod } from "@cosme/core";
 import { nextStamp } from "@/lib/stamp.ts";
+import { isBlockPage } from "@/lib/anomaly-solve.ts";
 import { drawBudget, siteBlockedAt } from "@/lib/site-block.ts";
 import { isLoginNeeded } from "@/lib/session.ts";
 
@@ -121,15 +123,100 @@ export function startDrawOnly(
   return out;
 }
 
-/** 离截止还有几天，用于排先后：快截止的先投；期间未知的按一周算；已过期的排最后 */
+/** 离截止还有几天，用于排先后：快截止的先投；期间未知的按一周算 */
 function daysLeft(period: string | null): number {
-  if (isPeriodExpired(period)) return Number.MAX_SAFE_INTEGER;
   const m = normalizePeriod(period)?.match(/～(\d{1,2})\/(\d{1,2})$/);
   if (!m) return 7;
   const now = new Date();
   const month = Number(m[1]);
   const year = now.getFullYear() + (month < now.getMonth() + 1 - 6 ? 1 : 0);
   return (new Date(year, month - 1, Number(m[2]) + 1).getTime() - now.getTime()) / 86_400_000;
+}
+
+/** 同一单自动投递异常这么多次就不再试，交人工 */
+const ORDER_MAX_TROUBLES = 3;
+/** 同一单两次自动尝试的最短间隔（略小于一天，配合定时批次） */
+const ORDER_RETRY_MS = 23 * 3600 * 1000;
+
+/**
+ * 近两周里，各奖品**因自身原因**异常的次数与最近一次时间。
+ * 被站点拦截、撞登录墙不是这一单的问题，不计入——恢复后照常投。
+ */
+function orderTroubles(accountId: string, tx: DbLike): Map<string, { n: number; last: string }> {
+  const rows = tx
+    .select({
+      presentId: sql<string | null>`json_extract(${schema.jobs.payload}, '$.presentId')`,
+      startedAt: schema.jobs.startedAt,
+      error: schema.jobs.error,
+      status: sql<string | null>`json_extract(${schema.jobs.result}, '$.outcome.status')`,
+      reason: sql<string | null>`json_extract(${schema.jobs.result}, '$.outcome.reason')`,
+      title: sql<string | null>`json_extract(${schema.jobs.result}, '$.outcome.diagnostics.title')`,
+    })
+    .from(schema.jobs)
+    .where(
+      and(
+        eq(schema.jobs.kind, "draw"),
+        inArray(schema.jobs.status, ["done", "failed"]),
+        gte(schema.jobs.startedAt, new Date(Date.now() - 14 * 86_400_000).toISOString()),
+        sql`json_extract(${schema.jobs.payload}, '$.accountId') = ${accountId}`,
+      ),
+    )
+    .all();
+  const out = new Map<string, { n: number; last: string }>();
+  for (const r of rows) {
+    if (!r.presentId || !r.startedAt) continue;
+    if (r.status && r.status !== "failed" && r.status !== "unknownPattern") continue;
+    if (r.title && isBlockPage(r.title)) continue;
+    const outcome = r.status ? { kind: "draw", status: r.status, reason: r.reason } : null;
+    if (isLoginWallFailure({ ok: false, error: r.error, outcome })) continue;
+    const prev = out.get(r.presentId);
+    out.set(r.presentId, { n: (prev?.n ?? 0) + 1, last: prev && prev.last > r.startedAt ? prev.last : r.startedAt });
+  }
+  return out;
+}
+
+/**
+ * 这个账号现在可以自动投的待抽奖品，快截止的在前。顺带按情况处置不该再投的：
+ * - 应募期间已过 → 直接记为已结束，不去打开页面；
+ * - 已异常 3 次 → 记为失败交人工，不再自动试；
+ * - 一天内刚异常过 → 这轮跳过，保持待抽。
+ */
+export function eligiblePending(accountId: string, tx: DbLike = db): string[] {
+  const rows = tx
+    .select({
+      id: schema.accountPresents.id,
+      presentId: schema.accountPresents.presentId,
+      error: schema.accountPresents.error,
+      period: schema.presents.period,
+    })
+    .from(schema.accountPresents)
+    .leftJoin(schema.presents, eq(schema.presents.id, schema.accountPresents.presentId))
+    .where(and(eq(schema.accountPresents.accountId, accountId), eq(schema.accountPresents.status, "pending")))
+    .all();
+  if (rows.length === 0) return [];
+  const troubles = orderTroubles(accountId, tx);
+  const settle = (id: string, status: "expired" | "failed", error: string) =>
+    tx
+      .update(schema.accountPresents)
+      .set({ status, error, updatedAt: new Date().toISOString() })
+      .where(eq(schema.accountPresents.id, id))
+      .run();
+  return rows
+    .filter((r) => {
+      if (isPeriodExpired(r.period)) {
+        settle(r.id, "expired", `应募期间已过（${r.period}），未投递`);
+        return false;
+      }
+      const tr = troubles.get(r.presentId);
+      if (!tr) return true;
+      if (tr.n >= ORDER_MAX_TROUBLES) {
+        settle(r.id, "failed", `已自动试过 ${tr.n} 次都异常，不再自动重试，请人工确认${r.error ? `（${r.error}）` : ""}`);
+        return false;
+      }
+      return Date.now() - new Date(tr.last).getTime() >= ORDER_RETRY_MS;
+    })
+    .sort((a, b) => daysLeft(a.period) - daysLeft(b.period))
+    .map((r) => r.presentId);
 }
 
 /**
@@ -179,18 +266,7 @@ export function dispatchPendingDraws(
   if (siteBlockedAt()) return [];
   const budget = drawBudget(accountId);
   if (budget === 0) return [];
-  const pending = tx
-    .select({ presentId: schema.accountPresents.presentId, period: schema.presents.period })
-    .from(schema.accountPresents)
-    .leftJoin(schema.presents, eq(schema.presents.id, schema.accountPresents.presentId))
-    .where(
-      and(
-        eq(schema.accountPresents.accountId, accountId),
-        eq(schema.accountPresents.status, "pending"),
-      ),
-    )
-    .all()
-    .sort((a, b) => daysLeft(a.period) - daysLeft(b.period));
+  const pending = eligiblePending(accountId, tx).map((presentId) => ({ presentId }));
   if (pending.length === 0) return [];
 
   // 已在队列里/正在跑的 draw 任务覆盖了哪些奖品

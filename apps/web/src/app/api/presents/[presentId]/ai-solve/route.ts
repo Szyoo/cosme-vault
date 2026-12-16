@@ -34,6 +34,6 @@ export async function POST(
   const result =
     row.status === "needsChoice"
       ? await solveNeedsChoice(presentId)
-      : await solveFailed(parsed.data.accountId, presentId);
+      : await solveFailed(parsed.data.accountId, presentId, { now: true });
   return NextResponse.json(result);
 }

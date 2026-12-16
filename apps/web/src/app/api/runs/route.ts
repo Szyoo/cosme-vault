@@ -14,7 +14,8 @@ import { db, schema } from "@/db/index.ts";
 import { getT } from "@/i18n/server.ts";
 import { publish } from "@/lib/events.ts";
 import { remindLoginNeeded } from "@/lib/session.ts";
-import { siteBlockedAt, startProbe } from "@/lib/site-block.ts";
+import { startProbe } from "@/lib/probe.ts";
+import { siteBlockedAt } from "@/lib/site-block.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -45,7 +46,7 @@ export async function POST(req: Request): Promise<NextResponse> {
   // 定时批次顺手提醒：账号还在等登录时，限频重推（登录失效期间不派发，不提醒就没人知道）
   if (cron) remindLoginNeeded();
 
-  // 站点正在拦截 runner：定时批次只做每日试探，手动的直接说明原因
+  // 抽取暂停中（被拦截或接连异常）：定时批次只做每日试探，手动的直接说明原因
   if (siteBlockedAt()) {
     if (!cron) return NextResponse.json({ error: t.api.siteBlocked }, { status: 409 });
     const probe = startProbe("cron");

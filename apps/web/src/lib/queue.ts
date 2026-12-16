@@ -9,7 +9,7 @@ import { db, schema } from "@/db/index.ts";
 import { dispatchPendingDraws, dispatchResolvedDraw, inheritedChoices } from "@/lib/dispatch.ts";
 import { applyVerdictToRow, verdictAtReport } from "@/lib/anomaly-solve.ts";
 import { nextStamp } from "@/lib/stamp.ts";
-import { probeJobId, siteBlockedAt, trackSiteBlock } from "@/lib/site-block.ts";
+import { pauseReason, probeJobId, siteBlockedAt, trackSiteBlock } from "@/lib/site-block.ts";
 import { clearLoginNeeded, markLoginNeeded, requeueLoginWallFailures } from "@/lib/session.ts";
 
 /** 卡死判定阈值：超过这么久还是 running 的任务视为 runner 已崩溃 */
@@ -266,8 +266,8 @@ export function applyReport(report: JobReport): ReportEffects {
           level: effects.siteBlock === "tripped" ? "warn" : "info",
           text:
             effects.siteBlock === "tripped"
-              ? "站点拦截了 runner，抽取已暂停；之后每天试一次，放行后自动恢复"
-              : "站点已放行，抽取恢复，积压的奖品按限量分批投递",
+              ? `${pauseReason() === "blocked" ? "站点拦截了 runner" : "投递接连异常"}，抽取已暂停；之后每天试一次，正常后自动恢复`
+              : "试探正常，抽取恢复，积压的奖品按限量分批投递",
         })
         .run();
     }

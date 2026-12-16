@@ -38,10 +38,18 @@ interface PageInfo {
   title: string;
 }
 
+/**
+ * Cloudflare 的拒绝页 / 验证等待页。只认标题，正文里提到 Cloudflare 的普通页面不算。
+ * ⚠️ 验证页标题跟随浏览器语言：runner 用日语，看到的是「しばらくお待ちください...」。
+ */
+export function isBlockPage(title: string): boolean {
+  return /Attention Required!.*Cloudflare|^Just a moment|^しばらくお待ちください(\.{3}|…)$/i.test(title.trim());
+}
+
 /** 固定判定：特征明确、不需要 AI 的两类页面 */
 export function classifyKnownPage(d: PageInfo): PageVerdict | null {
   const title = d.title.trim();
-  if (/Attention Required!.*Cloudflare|^Just a moment|^ERROR: The request could not be satisfied/i.test(title)) {
+  if (isBlockPage(title) || /^ERROR: The request could not be satisfied/i.test(title)) {
     return { action: "retry", reason: `被站点临时拦截（${title.slice(0, 40)}）`, by: "fixed" };
   }
   let path = "";
