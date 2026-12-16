@@ -82,6 +82,9 @@ export default function DiagnosticsPage() {
   }
 
   const total = data.anomalies.length + data.unrecognizedSources.length;
+  const blocked = data.unrecognizedSources.filter((s) => s.verdict === "blocked").length;
+  // 已确认被拦截 / 未登录的来源，再判断一次也不会有别的结论
+  const actionable = data.anomalies.length + data.unrecognizedSources.filter((s) => canAskAi(s)).length;
 
   return (
     <main className="page app-main">
@@ -99,7 +102,16 @@ export default function DiagnosticsPage() {
         </div>
       )}
 
-      {total > 0 && <AiAllAnomalies t={t} onDone={() => void load()} />}
+      {blocked > 0 && (
+        <section className="callout warn section">
+          <div className="section-name">
+            <Icon name="triangle-alert" /> {t.ai.blockedTitle(blocked)}
+          </div>
+          <p className="small">{t.ai.blockedHint}</p>
+        </section>
+      )}
+
+      {actionable > 0 && <AiAllAnomalies t={t} onDone={load} />}
 
       {/* 异常聚合（主视图）：一种异常一张卡，带可视证据与出现次数 */}
       {data.anomalies.length > 0 && (
@@ -123,10 +135,15 @@ export default function DiagnosticsPage() {
               key={s.source}
               t={t}
               title={s.source}
-              subtitle={s.verdict ? `${sourceVerdictText(t, s.verdict)}${s.aiNote ? ` — ${s.aiNote}` : ""}` : s.note}
+              subtitle={s.verdict ? (s.aiNote ?? "") : s.note}
+              badge={
+                s.verdict && (
+                  <span className={s.verdict === "empty" ? "pill" : "pill warn"}>{sourceVerdictText(t, s.verdict)}</span>
+                )
+              }
               at={s.at}
               diagnostics={s.diagnostics}
-              action={<AiSourceButton source={s.source} t={t} onDone={() => void load()} />}
+              action={canAskAi(s) ? <AiSourceButton source={s.source} t={t} onDone={() => void load()} /> : null}
             />
           ))}
         </section>
@@ -256,6 +273,7 @@ function Card({
   subtitle,
   at,
   diagnostics,
+  badge,
   action,
 }: {
   t: Dict;
@@ -263,6 +281,7 @@ function Card({
   subtitle: string;
   at: string | null;
   diagnostics: PatternDiagnostics | null;
+  badge?: ReactNode;
   action?: ReactNode;
 }) {
   const [copied, setCopied] = useState(false);
@@ -280,7 +299,10 @@ function Card({
   return (
     <div className="glass panel spot diag-card">
       <div className="row wrap spread">
-        <strong>{title}</strong>
+        <span className="row wrap u-gap-4">
+          <strong>{title}</strong>
+          {badge}
+        </span>
         {at && <span className="tiny muted num">{at}</span>}
       </div>
       {subtitle && <p className="small muted">{subtitle}</p>}
@@ -422,42 +444,78 @@ function AiAnomalyButton({ fingerprint, t, onDone }: { fingerprint: string; t: D
       const body = (await res.json().catch(() => null)) as { outcome: AnomalyOutcome; affected: number } | null;
       setMsg(body?.outcome ? text(body) : t.ai.failed);
       if (body?.outcome === "resolved") setTimeout(onDone, 1200);
+    } catch {
+      setMsg(t.ai.failed);
     } finally {
       setBusy(false);
     }
   }
 
-  if (msg) return <span className="tiny muted">{msg}</span>;
   return (
-    <button type="button" className="btn-ghost btn-small" disabled={busy} onClick={() => void run()}>
-      <Icon name="sparkles" /> {busy ? t.ai.working : t.ai.button}
-    </button>
+    <>
+      <button type="button" className="btn-ghost btn-small" disabled={busy} onClick={() => void run()}>
+        <Icon name="sparkles" /> {busy ? t.ai.working : t.ai.button}
+      </button>
+      {msg && (
+        <span className="small" role="status">
+          {msg}
+        </span>
+      )}
+    </>
   );
 }
 
-/** 全部异常：固定判定与规则立刻处理，其余后台交 AI */
-function AiAllAnomalies({ t, onDone }: { t: Dict; onDone: () => void }) {
+/** 后台判断期间的刷新节奏：每 5 秒一次，最多 3 分钟 */
+const POLL_MS = 5000;
+const POLL_TIMES = 36;
+
+/** 全部异常：固定判定与规则立刻处理，其余后台交 AI，期间自动刷新，结论直接出现在各卡上 */
+function AiAllAnomalies({ t, onDone }: { t: Dict; onDone: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [polls, setPolls] = useState(0);
+
+  useEffect(() => {
+    if (polls <= 0) return;
+    const timer = setTimeout(() => {
+      void onDone().finally(() => setPolls((n) => n - 1));
+    }, POLL_MS);
+    return () => clearTimeout(timer);
+  }, [polls, onDone]);
 
   async function run() {
     setBusy(true);
+    setMsg(null);
     try {
       const res = await fetch("/api/diagnostics/ai-all", { method: "POST" });
       const body = (await res.json().catch(() => null)) as { rows: number; anomalies: number; queued: number } | null;
       setMsg(res.ok && body ? t.ai.pageSweep(body.rows, body.anomalies, body.queued) : t.ai.failed);
-      onDone();
+      setPolls(res.ok && body && body.queued > 0 ? POLL_TIMES : 0);
+      await onDone();
+    } catch {
+      setMsg(t.ai.failed);
     } finally {
       setBusy(false);
     }
   }
 
-  if (msg) return <p className="tiny muted">{msg}</p>;
   return (
-    <button type="button" className="btn btn-small u-mt-3" disabled={busy} onClick={() => void run()}>
-      <Icon name="sparkles" /> {busy ? t.ai.working : t.ai.pageAll}
-    </button>
+    <div className="u-mt-3">
+      <button type="button" className="btn btn-small" disabled={busy} onClick={() => void run()}>
+        <Icon name="sparkles" /> {busy ? t.ai.working : t.ai.pageAll}
+      </button>
+      {msg && (
+        <p className="small" role="status">
+          {msg}
+        </p>
+      )}
+    </div>
   );
+}
+
+/** 还值得交给 AI 的来源：已确认被拦截或未登录的除外 */
+function canAskAi(s: UnrecognizedSource): boolean {
+  return s.diagnostics !== null && s.verdict !== "blocked" && s.verdict !== "login";
 }
 
 function sourceVerdictText(t: Dict, v: SourceVerdict): string {
@@ -506,15 +564,23 @@ function AiSourceButton({ source, t, onDone }: { source: string; t: Dict; onDone
       const body = (await res.json().catch(() => null)) as SourceResult | null;
       setMsg(body?.outcome ? text(body.outcome) : t.ai.failed);
       onDone();
+    } catch {
+      setMsg(t.ai.failed);
     } finally {
       setBusy(false);
     }
   }
 
-  if (msg) return <span className="tiny muted">{msg}</span>;
   return (
-    <button type="button" className="btn-ghost btn-small" disabled={busy} onClick={() => void run()}>
-      <Icon name="sparkles" /> {busy ? t.ai.working : t.ai.button}
-    </button>
+    <>
+      <button type="button" className="btn-ghost btn-small" disabled={busy} onClick={() => void run()}>
+        <Icon name="sparkles" /> {busy ? t.ai.working : t.ai.button}
+      </button>
+      {msg && (
+        <span className="small" role="status">
+          {msg}
+        </span>
+      )}
+    </>
   );
 }

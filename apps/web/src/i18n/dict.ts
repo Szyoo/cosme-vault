@@ -391,6 +391,8 @@ const zh = {
     notePrefix: "AI：",
     pageResolved: (n: number) => `已处理，影响 ${n} 条投递`,
     pageNeedsCode: "AI 判断是新版式，需要补写 pattern",
+    blockedTitle: (n: number) => `${n} 个来源被站点拦截，抽取实际已停`,
+    blockedHint: "@COSME 的 Cloudflare 拒绝了 runner 的访问，打开的是拦截页，不是奖品列表。页面版式没变，也没有内容可交给 AI 处理；站点放行后，下一轮扫描会自动恢复，这里的卡片也会消失。",
     sourceBlocked: "被站点拦截",
     sourceLogin: "需要登录",
     sourceRetry: "临时问题，下一轮再试",
@@ -398,7 +400,9 @@ const zh = {
     sourceNeedsCode: "版式变了，需要补解析器",
     pageAll: "全部交给 AI",
     pageSweep: (rows: number, kinds: number, queued: number) =>
-      `已按固定判定 / 规则处理 ${rows} 条投递、${kinds} 种异常；${queued} 种在后台交给 AI，稍后刷新查看`,
+      queued > 0
+        ? `已直接处理 ${kinds} 项（影响 ${rows} 条投递），还有 ${queued} 项 AI 正在看，结论会自动显示在卡片上`
+        : `看完了：处理 ${kinds} 项，影响 ${rows} 条投递，结论见下方卡片`,
   },
 
   loginAlert: {
@@ -869,6 +873,8 @@ const ja: Dict = {
     notePrefix: "AI：",
     pageResolved: (n: number) => `処理済み（${n} 件の投稿に反映）`,
     pageNeedsCode: "AI の判断：新しいページ形式のため pattern の追加が必要",
+    blockedTitle: (n: number) => `${n} 件のソースがサイトにブロックされ、応募は事実上停止中です`,
+    blockedHint: "@COSME の Cloudflare が runner のアクセスを拒否し、一覧ではなくブロック画面が返されています。ページ形式の変更ではなく、AI に任せられる内容もありません。ブロックが解除されれば次回のスキャンで自動的に復旧し、このカードも消えます。",
     sourceBlocked: "サイトにブロックされています",
     sourceLogin: "ログインが必要",
     sourceRetry: "一時的な問題。次回に再試行",
@@ -876,7 +882,9 @@ const ja: Dict = {
     sourceNeedsCode: "ページ形式が変更。解析の追加が必要",
     pageAll: "すべて AI に任せる",
     pageSweep: (rows: number, kinds: number, queued: number) =>
-      `固定判定・ルールで ${rows} 件の投稿と ${kinds} 種類の異常を処理しました。${queued} 種類はバックグラウンドで AI が処理中です。しばらくしてから再読み込みしてください`,
+      queued > 0
+        ? `${kinds} 件を処理しました（投稿 ${rows} 件に反映）。残り ${queued} 件は AI が確認中で、結果は自動的にカードに表示されます`
+        : `確認完了：${kinds} 件を処理し、投稿 ${rows} 件に反映しました。結果は下のカードをご覧ください`,
   },
 
   loginAlert: {
@@ -1333,6 +1341,8 @@ const en: Dict = {
     notePrefix: "AI: ",
     pageResolved: (n: number) => `Resolved (${n} entries updated)`,
     pageNeedsCode: "AI says this is a new page layout; a pattern is needed",
+    blockedTitle: (n: number) => `${n} source${n === 1 ? "" : "s"} blocked by the site — draws have effectively stopped`,
+    blockedHint: "@COSME's Cloudflare is refusing the runner and returning a block page instead of the prize list. The layout has not changed and there is nothing for AI to work on. Once the site lets the runner through, the next scan recovers on its own and these cards disappear.",
     sourceBlocked: "Blocked by the site",
     sourceLogin: "Login required",
     sourceRetry: "Temporary; retries next round",
@@ -1340,7 +1350,9 @@ const en: Dict = {
     sourceNeedsCode: "Layout changed; parser needed",
     pageAll: "Hand all to AI",
     pageSweep: (rows: number, kinds: number, queued: number) =>
-      `Fixed rules handled ${rows} entries and ${kinds} anomaly types; ${queued} types queued for AI in the background — refresh shortly`,
+      queued > 0
+        ? `Handled ${kinds} (${rows} entries updated); AI is checking ${queued} more — results appear on the cards automatically`
+        : `Done: handled ${kinds}, ${rows} entries updated. See the cards below`,
   },
 
   loginAlert: {
