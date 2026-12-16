@@ -12,6 +12,8 @@ import { enqueueJob } from "@/lib/queue.ts";
 import { requireUser } from "@/lib/auth.ts";
 import { db, schema } from "@/db/index.ts";
 import { publish } from "@/lib/events.ts";
+import { siteBlockedAt } from "@/lib/site-block.ts";
+import { getT } from "@/i18n/server.ts";
 
 /** cron 容器无会话，用 CRON_TOKEN 调用；未配置该变量则一律拒绝，避免忘配变成公开端点 */
 function hasCronToken(req: Request): boolean {
@@ -43,6 +45,9 @@ export async function POST(req: Request): Promise<NextResponse> {
     return NextResponse.json({ error: "任务参数非法", detail: parsed.error.issues }, { status: 400 });
   }
   const { kind, ...payload } = parsed.data;
+  if (kind !== "login" && siteBlockedAt()) {
+    return NextResponse.json({ error: (await getT()).api.siteBlocked }, { status: 409 });
+  }
   const id = enqueueJob(kind, payload, cron ? "cron" : "manual");
   publish("queue");
   return NextResponse.json({ id, status: "queued" });

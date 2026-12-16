@@ -68,8 +68,8 @@ const zh = {
       "投递一律按人类速度随机间隔。",
     queued: (n: number) => `已入队 ${n} 个扫描任务`,
     dispatched: (n: number) => `已派发 ${n} 个投递`,
-    confirmDraw: "将真实投递现有的全部「待投递」奖品，抽奖机会用掉就没了。",
-    confirmRun: "将扫描全部来源，然后自动投递全部待投递，抽奖机会用掉就没了。",
+    confirmDraw: "将真实投递「待投递」奖品（每轮每账号限量，快截止的优先），抽奖机会用掉就没了。",
+    confirmRun: "将扫描全部来源，然后自动投递待投递奖品（每轮每账号限量），抽奖机会用掉就没了。",
     confirmGo: "确认，开始",
     confirmNo: "算了",
     runFailed: "触发失败",
@@ -392,7 +392,7 @@ const zh = {
     pageResolved: (n: number) => `已处理，影响 ${n} 条投递`,
     pageNeedsCode: "AI 判断是新版式，需要补写 pattern",
     blockedTitle: (n: number) => `${n} 个来源被站点拦截，抽取实际已停`,
-    blockedHint: "@COSME 的 Cloudflare 拒绝了 runner 的访问，打开的是拦截页，不是奖品列表。页面版式没变，也没有内容可交给 AI 处理；站点放行后，下一轮扫描会自动恢复，这里的卡片也会消失。",
+    blockedHint: "@COSME 的 Cloudflare 拒绝了 runner 的访问，打开的是拦截页，不是奖品列表。页面版式没变，也没有内容可交给 AI 处理；系统每天试一次，放行后自动恢复，这里的卡片也会消失。",
     sourceBlocked: "被站点拦截",
     sourceLogin: "需要登录",
     sourceRetry: "临时问题，下一轮再试",
@@ -403,6 +403,17 @@ const zh = {
       queued > 0
         ? `已直接处理 ${kinds} 项（影响 ${rows} 条投递），还有 ${queued} 项 AI 正在看，结论会自动显示在卡片上`
         : `看完了：处理 ${kinds} 项，影响 ${rows} 条投递，结论见下方卡片`,
+  },
+
+  siteBlock: {
+    title: "被站点拦截，抽取已暂停",
+    hint: "@COSME 的 Cloudflare 拒绝了 runner 的访问，继续投递只会全部失败，所以已停手。之后每天自动试一次（只打开一个页面），放行后自动恢复，积压的奖品分几天投完。这段时间想要的奖品，请用平时的浏览器手动应募。",
+    probe: "现在试一次",
+    probing: "试探中…",
+    probeQueued: "已派出，runner 打开一个页面看看是否放行，结果稍后显示在这里",
+    probeTooSoon: "刚试过不久，至少间隔 1 小时再试",
+    notBlocked: "已经恢复了",
+    runnerOffline: "Runner 离线：它在线之后才会试探。",
   },
 
   loginAlert: {
@@ -490,6 +501,8 @@ const zh = {
     tooManyAttempts: (sec: number) => `输错次数较多，请 ${sec} 秒后再试`,
     notLoggedIn: "未登录",
     noRunnableAccount: "没有可跑的账号（需已启用且已配置凭证）",
+    siteBlocked: "站点正在拦截 runner，抽取已暂停——见首页顶部说明",
+    drawCapped: "这一轮的投递额度已用完，剩下的留给下一轮（避免投得太快被站点拦截）",
     loginNeeded: "账号登录失效，抽取已暂停——先在首页顶部或设置页「激活登录」",
     missingAccountParam: "缺少 account 参数",
     recordNotFound: "记录不存在",
@@ -563,8 +576,8 @@ const ja: Dict = {
       "応募間隔は常に人間相当のランダム待機。",
     queued: (n: number) => `走査タスクを ${n} 件登録しました`,
     dispatched: (n: number) => `${n} 件の応募を割り当てました`,
-    confirmDraw: "未応募のプレゼントすべてに実際に応募します。応募機会は取り消せません。",
-    confirmRun: "全ソースを走査後、未応募分すべてに自動で応募します。応募機会は取り消せません。",
+    confirmDraw: "未応募のプレゼントに実際に応募します（1 回ごとにアカウント別の上限あり、締切が近い順）。応募機会は取り消せません。",
+    confirmRun: "全ソースを走査後、未応募分に自動で応募します（1 回ごとにアカウント別の上限あり）。応募機会は取り消せません。",
     confirmGo: "実行する",
     confirmNo: "やめる",
     runFailed: "起動に失敗しました",
@@ -874,7 +887,7 @@ const ja: Dict = {
     pageResolved: (n: number) => `処理済み（${n} 件の投稿に反映）`,
     pageNeedsCode: "AI の判断：新しいページ形式のため pattern の追加が必要",
     blockedTitle: (n: number) => `${n} 件のソースがサイトにブロックされ、応募は事実上停止中です`,
-    blockedHint: "@COSME の Cloudflare が runner のアクセスを拒否し、一覧ではなくブロック画面が返されています。ページ形式の変更ではなく、AI に任せられる内容もありません。ブロックが解除されれば次回のスキャンで自動的に復旧し、このカードも消えます。",
+    blockedHint: "@COSME の Cloudflare が runner のアクセスを拒否し、一覧ではなくブロック画面が返されています。ページ形式の変更ではなく、AI に任せられる内容もありません。1 日 1 回自動で確認し、解除されれば復旧してこのカードも消えます。",
     sourceBlocked: "サイトにブロックされています",
     sourceLogin: "ログインが必要",
     sourceRetry: "一時的な問題。次回に再試行",
@@ -885,6 +898,17 @@ const ja: Dict = {
       queued > 0
         ? `${kinds} 件を処理しました（投稿 ${rows} 件に反映）。残り ${queued} 件は AI が確認中で、結果は自動的にカードに表示されます`
         : `確認完了：${kinds} 件を処理し、投稿 ${rows} 件に反映しました。結果は下のカードをご覧ください`,
+  },
+
+  siteBlock: {
+    title: "サイトにブロックされ、応募を一時停止中",
+    hint: "@COSME の Cloudflare が runner のアクセスを拒否しています。続けてもすべて失敗するため停止しました。今後は 1 日 1 回だけ自動で確認し（1 ページを開くだけ）、解除されれば自動で再開、たまった分は数日に分けて応募します。その間に応募したいものは、普段のブラウザから手動で応募してください。",
+    probe: "今すぐ確認",
+    probing: "確認中…",
+    probeQueued: "送信しました。runner が 1 ページを開いて確認し、結果はここに表示されます",
+    probeTooSoon: "確認したばかりです。1 時間以上あけてください",
+    notBlocked: "すでに復旧しています",
+    runnerOffline: "Runner がオフラインです。オンラインになってから確認します。",
   },
 
   loginAlert: {
@@ -968,6 +992,8 @@ const ja: Dict = {
     tooManyAttempts: (sec: number) => `入力ミスが続いています。${sec} 秒後に再度お試しください`,
     notLoggedIn: "ログインしていません",
     noRunnableAccount: "実行できるアカウントがありません（有効かつ認証情報の設定が必要）",
+    siteBlocked: "サイトが runner をブロック中のため応募を停止しています。トップページ上部をご覧ください",
+    drawCapped: "今回の応募上限に達しました。残りは次回に回します（短時間の大量応募によるブロックを避けるため）",
     loginNeeded: "アカウントのログインが失効し応募を一時停止中です。トップまたは設定の「ログインを起動」から再ログインしてください",
     missingAccountParam: "account パラメータがありません",
     recordNotFound: "レコードが存在しません",
@@ -1031,8 +1057,8 @@ const en: Dict = {
       "Entries always keep human-paced random gaps.",
     queued: (n: number) => `Queued ${n} scan job(s)`,
     dispatched: (n: number) => `Dispatched ${n} draw(s)`,
-    confirmDraw: "This really enters ALL pending presents. Entries cannot be undone.",
-    confirmRun: "Scans all sources, then enters everything pending automatically. Entries cannot be undone.",
+    confirmDraw: "This really enters pending presents (limited per account per round, soonest deadline first). Entries cannot be undone.",
+    confirmRun: "Scans all sources, then enters pending presents automatically (limited per account per round). Entries cannot be undone.",
     confirmGo: "Confirm & start",
     confirmNo: "Cancel",
     runFailed: "Failed to start",
@@ -1342,7 +1368,7 @@ const en: Dict = {
     pageResolved: (n: number) => `Resolved (${n} entries updated)`,
     pageNeedsCode: "AI says this is a new page layout; a pattern is needed",
     blockedTitle: (n: number) => `${n} source${n === 1 ? "" : "s"} blocked by the site — draws have effectively stopped`,
-    blockedHint: "@COSME's Cloudflare is refusing the runner and returning a block page instead of the prize list. The layout has not changed and there is nothing for AI to work on. Once the site lets the runner through, the next scan recovers on its own and these cards disappear.",
+    blockedHint: "@COSME's Cloudflare is refusing the runner and returning a block page instead of the prize list. The layout has not changed and there is nothing for AI to work on. It checks once a day; once let through, everything recovers and these cards disappear.",
     sourceBlocked: "Blocked by the site",
     sourceLogin: "Login required",
     sourceRetry: "Temporary; retries next round",
@@ -1353,6 +1379,17 @@ const en: Dict = {
       queued > 0
         ? `Handled ${kinds} (${rows} entries updated); AI is checking ${queued} more — results appear on the cards automatically`
         : `Done: handled ${kinds}, ${rows} entries updated. See the cards below`,
+  },
+
+  siteBlock: {
+    title: "Blocked by the site — draws paused",
+    hint: "@COSME's Cloudflare is refusing the runner, so every attempt would fail and draws have stopped. It now checks once a day (opening a single page), resumes automatically once let through, and works off the backlog over several days. Meanwhile, enter anything you want by hand in your usual browser.",
+    probe: "Check now",
+    probing: "Checking…",
+    probeQueued: "Sent — the runner opens one page to check; the result will show here",
+    probeTooSoon: "Checked recently; wait at least 1 hour between checks",
+    notBlocked: "Already recovered",
+    runnerOffline: "Runner is offline; the check runs once it is back.",
   },
 
   loginAlert: {
@@ -1436,6 +1473,8 @@ const en: Dict = {
     tooManyAttempts: (sec: number) => `Too many wrong attempts — try again in ${sec}s`,
     notLoggedIn: "Not signed in",
     noRunnableAccount: "No runnable account (must be enabled and have credentials)",
+    siteBlocked: "The site is blocking the runner, so draws are paused — see the top of the console",
+    drawCapped: "This round's draw limit is used up; the rest wait for the next round (to avoid being blocked for going too fast)",
     loginNeeded: "Account logged out, draws paused — use “Activate login” at the top of the console or in settings first",
     missingAccountParam: "Missing account parameter",
     recordNotFound: "Record not found",

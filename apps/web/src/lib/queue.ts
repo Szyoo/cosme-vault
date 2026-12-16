@@ -3,12 +3,13 @@
  * runner 领取时把 queued → running 并组装成 contract 的 Job；上报时落库并回写业务状态。
  */
 import { randomUUID } from "node:crypto";
-import { and, eq, lt } from "drizzle-orm";
+import { and, eq, lt, or } from "drizzle-orm";
 import { isLoginWallFailure, type Job, type JobReport } from "@cosme/contract";
 import { db, schema } from "@/db/index.ts";
 import { dispatchPendingDraws, dispatchResolvedDraw, inheritedChoices } from "@/lib/dispatch.ts";
 import { applyVerdictToRow, verdictAtReport } from "@/lib/anomaly-solve.ts";
 import { nextStamp } from "@/lib/stamp.ts";
+import { probeJobId, siteBlockedAt, trackSiteBlock } from "@/lib/site-block.ts";
 import { clearLoginNeeded, markLoginNeeded, requeueLoginWallFailures } from "@/lib/session.ts";
 
 /** 卡死判定阈值：超过这么久还是 running 的任务视为 runner 已崩溃 */
@@ -116,6 +117,10 @@ export function reclaimStaleJobs(): number {
 export function claimNextJob(): Job | null {
   reclaimStaleJobs();
   return db.transaction((tx) => {
+    // 站点拦截 runner 期间只放行登录与试探，其余留在队列里等恢复（见 lib/site-block.ts）
+    const allowed = siteBlockedAt()
+      ? or(eq(schema.jobs.kind, "login"), eq(schema.jobs.id, probeJobId() ?? ""))
+      : undefined;
     // 登录任务优先：它是人在电脑前等着的交互，不能排在几百个批量 draw 后面
     // （2026-12-09：激活登录排在 360 个旧 draw 后，看起来像卡死）
     const row =
@@ -130,14 +135,14 @@ export function claimNextJob(): Job | null {
       tx
         .select()
         .from(schema.jobs)
-        .where(and(eq(schema.jobs.status, "queued"), eq(schema.jobs.batchKind, "single")))
+        .where(and(eq(schema.jobs.status, "queued"), eq(schema.jobs.batchKind, "single"), allowed))
         .orderBy(schema.jobs.createdAt)
         .limit(1)
         .get() ??
       tx
         .select()
         .from(schema.jobs)
-        .where(eq(schema.jobs.status, "queued"))
+        .where(and(eq(schema.jobs.status, "queued"), allowed))
         .orderBy(schema.jobs.createdAt)
         .limit(1)
         .get();
@@ -233,11 +238,13 @@ export interface ReportEffects {
   loginNeeded: string[];
   /** 登录恢复的账号及自动补派的投递数（要推送通知） */
   loginRecovered: { accountId: string; dispatched: number }[];
+  /** 站点拦截状态刚刚发生的变化（要推送） */
+  siteBlock: "tripped" | "recovered" | null;
 }
 
 /** 处理 runner 上报的结果：落 job 结果 + 回写业务表 + 事件驱动地派发后续任务 */
 export function applyReport(report: JobReport): ReportEffects {
-  const effects: ReportEffects = { needsChoice: [], unknownPattern: [], failed: [], dispatchedDraws: 0, loginNeeded: [], loginRecovered: [] };
+  const effects: ReportEffects = { needsChoice: [], unknownPattern: [], failed: [], dispatchedDraws: 0, loginNeeded: [], loginRecovered: [], siteBlock: null };
   db.transaction((tx) => {
     tx.update(schema.jobs)
       .set({
@@ -248,6 +255,22 @@ export function applyReport(report: JobReport): ReportEffects {
       })
       .where(eq(schema.jobs.id, report.jobId))
       .run();
+
+    // 站点是否在拦 runner：必须先于下面的派发，刚判定被拦就不能再派
+    effects.siteBlock = trackSiteBlock(report);
+    if (effects.siteBlock) {
+      tx.insert(schema.runnerLogs)
+        .values({
+          jobId: report.jobId,
+          at: new Date().toISOString(),
+          level: effects.siteBlock === "tripped" ? "warn" : "info",
+          text:
+            effects.siteBlock === "tripped"
+              ? "站点拦截了 runner，抽取已暂停；之后每天试一次，放行后自动恢复"
+              : "站点已放行，抽取恢复，积压的奖品按限量分批投递",
+        })
+        .run();
+    }
 
     // 撞登录墙：记下「在等人登录」，之后不再给这个账号派发投递（见 lib/session.ts）。
     // 必须放在 `!report.outcome` 提前返回之前——runner 的登录墙护栏失败没有 outcome。

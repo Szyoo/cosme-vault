@@ -35,6 +35,7 @@ import { PresentOverview } from "./present-overview.tsx";
 import { Landing } from "./landing.tsx";
 import { Icon } from "./lucide-icon.tsx";
 import { LoginAlertServer } from "./login-alert-server.tsx";
+import { SiteBlockAlertServer } from "./site-block-alert-server.tsx";
 import { AiAllButton } from "./ai-button.tsx";
 
 export const dynamic = "force-dynamic";
@@ -145,6 +146,7 @@ export default async function Home() {
       <p className="page-sub">{t.appSub}</p>
 
       {/* 账号登录失效时置顶：抽取已暂停，这里给应对步骤与一键激活登录 */}
+      <SiteBlockAlertServer />
       <LoginAlertServer />
 
       <section className="glass panel spot section">

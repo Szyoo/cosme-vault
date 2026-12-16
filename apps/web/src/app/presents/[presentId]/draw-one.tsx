@@ -35,7 +35,8 @@ export function DrawOneButton({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ kind: "draw", accountId, presentId, presentLink }),
       });
-      setMsg(res.ok ? t.draw.queued : t.draw.failed);
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      setMsg(res.ok ? t.draw.queued : (body.error ?? t.draw.failed));
       if (res.ok) router.refresh();
     } finally {
       setBusy(false);

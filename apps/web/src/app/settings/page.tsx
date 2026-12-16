@@ -5,6 +5,7 @@
 import { ssoEnabled } from "@szyyw/auth";
 import { SettingsClient } from "./settings-client.tsx";
 import { LoginAlertServer } from "../login-alert-server.tsx";
+import { SiteBlockAlertServer } from "../site-block-alert-server.tsx";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,7 @@ export default function SettingsPage() {
   return (
     <>
       <div className="page">
+        <SiteBlockAlertServer />
         <LoginAlertServer />
       </div>
       <SettingsClient sso={ssoEnabled()} />

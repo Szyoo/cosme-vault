@@ -9,6 +9,8 @@
  * | 投递失败需人工（AI 判断交人 / AI 不可用） | failed:<账号>:<奖品> | 7 天 |
  * | 账号登录失效 | login:<账号> | 12 小时 |
  * | 登录恢复 | recovered:<账号> | 1 小时 |
+ * | 站点拦截 runner，抽取暂停 | blocked:site | 12 小时 |
+ * | 站点放行，抽取恢复 | unblocked:site | 1 小时 |
  *
  * 冷却期内被压下的次数会累计，下次真正推送时在正文末尾说明「期间又出现 N 次」。
  * Bark 未配置时 sendBark 静默跳过，也不记录（配好后第一条不会被冷却挡住）。
@@ -24,6 +26,8 @@ export const COOLDOWN = {
   failed: 7 * 24 * H,
   login: 12 * H,
   recovered: 1 * H,
+  blocked: 12 * H,
+  unblocked: 1 * H,
 } as const;
 export type PushKind = keyof typeof COOLDOWN;
 

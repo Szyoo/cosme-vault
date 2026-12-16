@@ -14,6 +14,7 @@ import { db, schema } from "@/db/index.ts";
 import { getT } from "@/i18n/server.ts";
 import { publish } from "@/lib/events.ts";
 import { remindLoginNeeded } from "@/lib/session.ts";
+import { siteBlockedAt, startProbe } from "@/lib/site-block.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +45,14 @@ export async function POST(req: Request): Promise<NextResponse> {
   // 定时批次顺手提醒：账号还在等登录时，限频重推（登录失效期间不派发，不提醒就没人知道）
   if (cron) remindLoginNeeded();
 
+  // 站点正在拦截 runner：定时批次只做每日试探，手动的直接说明原因
+  if (siteBlockedAt()) {
+    if (!cron) return NextResponse.json({ error: t.api.siteBlocked }, { status: 409 });
+    const probe = startProbe("cron");
+    publish("queue");
+    return NextResponse.json({ mode, blocked: true, probe });
+  }
+
   if (mode === "draw") {
     const results = startDrawOnly(trigger, only);
     const dispatched = results.reduce((n, r) => n + r.dispatched, 0);
@@ -53,6 +62,9 @@ export async function POST(req: Request): Promise<NextResponse> {
     if (dispatched === 0) {
       if (results.every((r) => r.paused)) {
         return NextResponse.json({ error: t.api.loginNeeded, dispatched: 0 }, { status: 409 });
+      }
+      if (results.some((r) => r.capped)) {
+        return NextResponse.json({ error: t.api.drawCapped, dispatched: 0 }, { status: 409 });
       }
       // 没有可派发的不算错误场景，但要说清原因（都投过了/都已在队列里）
       return NextResponse.json({ error: t.api.nothingToDraw, dispatched: 0 }, { status: 409 });

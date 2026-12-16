@@ -7,13 +7,15 @@
  * 崩溃重启也不会有半吊子批次。
  *
  * 合规：单账号低频。任务之间的人类速度停顿由 runner 侧保证
- * （它领完一个 draw 会等 betweenPresentsMs）。单批数量上限已取消——
- * 合规靠节奏，不靠批次大小。
+ * （它领完一个 draw 会等 betweenPresentsMs）。批量派发另有每账号限量，
+ * 站点拦截 runner 期间一律不派发（见 lib/site-block.ts）。
  */
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db/index.ts";
+import { isPeriodExpired, normalizePeriod } from "@cosme/core";
 import { nextStamp } from "@/lib/stamp.ts";
+import { drawBudget, siteBlockedAt } from "@/lib/site-block.ts";
 import { isLoginNeeded } from "@/lib/session.ts";
 
 /**
@@ -91,20 +93,20 @@ export function startRun(
 
 /**
  * 「仅抽取」：不扫描，直接给每个启用账号派发现有的待投递奖品。
- * 一次派发全部待投递（单批上限已取消）；合规节奏由 runner 的随机停顿保证。
+ * 每账号受限量约束，投不完的留给下一轮；单个之间的停顿由 runner 保证。
  */
 export function startDrawOnly(
   trigger: "cron" | "manual",
   /** 只跑指定账号（账号矩阵的单账号按钮）；不传则全部启用账号 */
   onlyAccountId?: string,
-): { accountId: string; dispatched: number; paused?: boolean }[] {
+): { accountId: string; dispatched: number; paused?: boolean; capped?: boolean }[] {
   const accounts = db
     .select()
     .from(schema.accounts)
     .where(eq(schema.accounts.enabled, true))
     .all()
     .filter((a) => !onlyAccountId || a.id === onlyAccountId);
-  const out: { accountId: string; dispatched: number; paused?: boolean }[] = [];
+  const out: { accountId: string; dispatched: number; paused?: boolean; capped?: boolean }[] = [];
   for (const a of accounts) {
     if (!a.credentialsEnc) continue;
     // 登录失效的账号不派发（派了也只会逐个撞登录墙失败），由调用方说明原因
@@ -112,10 +114,22 @@ export function startDrawOnly(
       out.push({ accountId: a.id, dispatched: 0, paused: true });
       continue;
     }
+    const capped = drawBudget(a.id) === 0;
     const n = dispatchPendingDraws(a.id, trigger, db, { id: randomUUID(), kind: "draw" }).length;
-    out.push({ accountId: a.id, dispatched: n });
+    out.push({ accountId: a.id, dispatched: n, capped });
   }
   return out;
+}
+
+/** 离截止还有几天，用于排先后：快截止的先投；期间未知的按一周算；已过期的排最后 */
+function daysLeft(period: string | null): number {
+  if (isPeriodExpired(period)) return Number.MAX_SAFE_INTEGER;
+  const m = normalizePeriod(period)?.match(/～(\d{1,2})\/(\d{1,2})$/);
+  if (!m) return 7;
+  const now = new Date();
+  const month = Number(m[1]);
+  const year = now.getFullYear() + (month < now.getMonth() + 1 - 6 ? 1 : 0);
+  return (new Date(year, month - 1, Number(m[2]) + 1).getTime() - now.getTime()) / 86_400_000;
 }
 
 /**
@@ -124,6 +138,8 @@ export function startDrawOnly(
  * 幂等要点：
  * - 只取 status='pending' 的记录（drawn/needsChoice/expired/gone 一律不动）
  * - 已有 queued/running 的 draw 任务的奖品要跳过，避免同一奖品被派两次
+ *
+ * 一次最多派 `drawBudget` 个，快截止的优先；剩下的保持 pending，下一轮继续。
  */
 /**
  * 跨账号复用选择结果：同一个奖品的问卷对所有账号都是同一份，
@@ -160,16 +176,21 @@ export function dispatchPendingDraws(
   // 登录失效期间一律不派发：派出去的 draw 只会逐个撞登录墙失败，既浪费又刷屏。
   // 登录成功后 applyReport 会清掉标记并补派（见 queue.ts）。
   if (isLoginNeeded(accountId, tx)) return [];
+  if (siteBlockedAt()) return [];
+  const budget = drawBudget(accountId);
+  if (budget === 0) return [];
   const pending = tx
-    .select({ presentId: schema.accountPresents.presentId })
+    .select({ presentId: schema.accountPresents.presentId, period: schema.presents.period })
     .from(schema.accountPresents)
+    .leftJoin(schema.presents, eq(schema.presents.id, schema.accountPresents.presentId))
     .where(
       and(
         eq(schema.accountPresents.accountId, accountId),
         eq(schema.accountPresents.status, "pending"),
       ),
     )
-    .all();
+    .all()
+    .sort((a, b) => daysLeft(a.period) - daysLeft(b.period));
   if (pending.length === 0) return [];
 
   // 已在队列里/正在跑的 draw 任务覆盖了哪些奖品
@@ -187,6 +208,7 @@ export function dispatchPendingDraws(
 
   const created: string[] = [];
   for (const row of pending) {
+    if (created.length >= budget) break;
     if (busy.has(row.presentId)) continue;
 
     const present = tx

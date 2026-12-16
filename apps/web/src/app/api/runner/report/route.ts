@@ -15,6 +15,7 @@ import { notifyLoginNeeded, notifyLoginRecovered } from "@/lib/session.ts";
 import { aiEnabled, autoAllowed, solveFailed, solveNeedsChoice } from "@/lib/ai-solve.ts";
 import { solveAnomaly } from "@/lib/anomaly-solve.ts";
 import { solveSource } from "@/lib/source-solve.ts";
+import { notifySiteBlock } from "@/lib/site-block.ts";
 import { db, schema } from "@/db/index.ts";
 import { publish } from "@/lib/events.ts";
 
@@ -142,6 +143,9 @@ export async function POST(req: Request): Promise<NextResponse> {
       }
     })();
   }
+
+  // 站点拦截 / 放行 → 推送
+  if (effects.siteBlock) await notifySiteBlock(effects.siteBlock);
 
   // 登录失效 / 恢复 → 推送（失效推一次，之后由定时批次限频重提醒）
   for (const accountId of effects.loginNeeded) await notifyLoginNeeded(accountId);
