@@ -238,3 +238,12 @@ export const pushLog = sqliteTable("push_log", {
   /** 冷却期内被压下的次数（下次推送时带上「期间又出现 N 次」） */
   suppressed: integer("suppressed").notNull().default(0),
 });
+
+/** 「列表来源未识别」的最近一次判断（每个来源一行，见 lib/source-solve.ts） */
+export const sourceChecks = sqliteTable("source_checks", {
+  source: text("source").primaryKey(),
+  signature: text("signature").notNull(),
+  verdict: text("verdict", { enum: ["blocked", "login", "retry", "empty", "needsCode"] }).notNull(),
+  note: text("note").notNull(),
+  checkedAt: text("checked_at").notNull(),
+});

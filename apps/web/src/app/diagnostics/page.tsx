@@ -8,9 +8,10 @@
  */
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { InspectedElement, PatternDiagnostics } from "@cosme/contract";
 import type { AnomalyOutcome } from "@/lib/anomaly-solve.ts";
+import type { SourceResult, SourceVerdict } from "@/lib/source-solve.ts";
 import { Nav } from "../nav.tsx";
 import { useT } from "@/i18n/context.tsx";
 import type { Dict } from "@/i18n/dict.ts";
@@ -50,6 +51,8 @@ interface UnrecognizedSource {
   note: string;
   at: string | null;
   diagnostics: PatternDiagnostics | null;
+  verdict: SourceVerdict | null;
+  aiNote: string | null;
 }
 
 export default function DiagnosticsPage() {
@@ -96,13 +99,14 @@ export default function DiagnosticsPage() {
         </div>
       )}
 
+      {total > 0 && <AiAllAnomalies t={t} onDone={() => void load()} />}
+
       {/* 异常聚合（主视图）：一种异常一张卡，带可视证据与出现次数 */}
       {data.anomalies.length > 0 && (
         <section className="section">
           <div className="section-name">
             {t.diag.anomalies}（{data.anomalies.length}）
           </div>
-          <AiAllAnomalies t={t} onDone={() => void load()} />
           {data.anomalies.map((a) => (
             <AnomalyCard key={a.fingerprint} a={a} t={t} onResolved={() => void load()} />
           ))}
@@ -115,7 +119,15 @@ export default function DiagnosticsPage() {
             {t.diag.unrecognizedSources}（{data.unrecognizedSources.length}）
           </div>
           {data.unrecognizedSources.map((s) => (
-            <Card key={s.source} t={t} title={s.source} subtitle={s.note} at={s.at} diagnostics={s.diagnostics} />
+            <Card
+              key={s.source}
+              t={t}
+              title={s.source}
+              subtitle={s.verdict ? `${sourceVerdictText(t, s.verdict)}${s.aiNote ? ` — ${s.aiNote}` : ""}` : s.note}
+              at={s.at}
+              diagnostics={s.diagnostics}
+              action={<AiSourceButton source={s.source} t={t} onDone={() => void load()} />}
+            />
           ))}
         </section>
       )}
@@ -244,12 +256,14 @@ function Card({
   subtitle,
   at,
   diagnostics,
+  action,
 }: {
   t: Dict;
   title: string;
   subtitle: string;
   at: string | null;
   diagnostics: PatternDiagnostics | null;
+  action?: ReactNode;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -311,6 +325,7 @@ function Card({
                 t.diag.copyElements
               )}
             </button>
+            {action}
           </div>
 
           <div className="list divided u-mt-4">
@@ -441,6 +456,65 @@ function AiAllAnomalies({ t, onDone }: { t: Dict; onDone: () => void }) {
   return (
     <button type="button" className="btn btn-small u-mt-3" disabled={busy} onClick={() => void run()}>
       <Icon name="sparkles" /> {busy ? t.ai.working : t.ai.pageAll}
+    </button>
+  );
+}
+
+function sourceVerdictText(t: Dict, v: SourceVerdict): string {
+  switch (v) {
+    case "blocked":
+      return t.ai.sourceBlocked;
+    case "login":
+      return t.ai.sourceLogin;
+    case "retry":
+      return t.ai.sourceRetry;
+    case "empty":
+      return t.ai.sourceEmpty;
+    case "needsCode":
+      return t.ai.sourceNeedsCode;
+  }
+}
+
+/** 单个列表来源交给 AI：判断为什么一张奖品卡都没解析到 */
+function AiSourceButton({ source, t, onDone }: { source: string; t: Dict; onDone: () => void }) {
+  const enabled = useAiEnabled();
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  if (!enabled) return null;
+
+  const text = (o: SourceResult["outcome"]): string => {
+    switch (o) {
+      case "unavailable":
+        return t.ai.unavailable;
+      case "badOutput":
+        return t.ai.badOutput;
+      case "noop":
+        return t.ai.noop;
+      default:
+        return sourceVerdictText(t, o);
+    }
+  };
+
+  async function run() {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/diagnostics/source-ai", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ source }),
+      });
+      const body = (await res.json().catch(() => null)) as SourceResult | null;
+      setMsg(body?.outcome ? text(body.outcome) : t.ai.failed);
+      onDone();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (msg) return <span className="tiny muted">{msg}</span>;
+  return (
+    <button type="button" className="btn-ghost btn-small" disabled={busy} onClick={() => void run()}>
+      <Icon name="sparkles" /> {busy ? t.ai.working : t.ai.button}
     </button>
   );
 }

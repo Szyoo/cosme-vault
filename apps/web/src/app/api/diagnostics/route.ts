@@ -10,9 +10,10 @@
  * 这是「遇到没见过的就反馈」机制的最后一环：不看得到，落库也没用。
  */
 import { NextResponse } from "next/server";
-import { and, desc, eq } from "drizzle-orm";
-import { PatternDiagnostics, ScanSourceReport } from "@cosme/contract";
+import { desc, eq } from "drizzle-orm";
+import { PatternDiagnostics } from "@cosme/contract";
 import { db, schema } from "@/db/index.ts";
+import { unrecognizedSources } from "@/lib/source-solve.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -100,37 +101,24 @@ export async function GET(): Promise<NextResponse> {
     };
   });
 
-  // ── 2. scan 里没认出来的来源 ──
-  const scanJobs = db
-    .select({ id: schema.jobs.id, result: schema.jobs.result, finishedAt: schema.jobs.finishedAt })
-    .from(schema.jobs)
-    .where(and(eq(schema.jobs.kind, "scan"), eq(schema.jobs.status, "done")))
-    .orderBy(desc(schema.jobs.createdAt))
-    .limit(20)
-    .all();
-
-  /** 同一个来源可能连续多轮都没认出来，只保留最近一次 */
-  const bySource = new Map<string, { source: string; note: string; at: string | null; diagnostics: unknown }>();
-  for (const job of scanJobs) {
-    if (!job.result) continue;
-    const outcome = (JSON.parse(job.result) as { outcome?: { kind?: string; sourceReports?: unknown[] } }).outcome;
-    if (outcome?.kind !== "scan" || !outcome.sourceReports) continue;
-    for (const raw of outcome.sourceReports) {
-      const parsed = ScanSourceReport.safeParse(raw);
-      if (!parsed.success || parsed.data.recognized) continue;
-      if (bySource.has(parsed.data.source)) continue; // 已有更近的一次
-      bySource.set(parsed.data.source, {
-        source: parsed.data.source,
-        note: parsed.data.note,
-        at: job.finishedAt,
-        diagnostics: parsed.data.diagnostics,
-      });
-    }
-  }
+  // ── 2. scan 里没认出来的来源（附最近一次判断；判断早于这次扫描的不算数） ──
+  const checks = new Map(db.select().from(schema.sourceChecks).all().map((c) => [c.source, c]));
+  const sources = unrecognizedSources().map((s) => {
+    const c = checks.get(s.source);
+    const fresh = c && (!s.at || c.checkedAt >= s.at) ? c : null;
+    return {
+      source: s.source,
+      note: s.note,
+      at: s.at,
+      diagnostics: s.diagnostics,
+      verdict: fresh?.verdict ?? null,
+      aiNote: fresh?.note ?? null,
+    };
+  });
 
   return NextResponse.json({
     anomalies,
     unknownPatterns,
-    unrecognizedSources: Array.from(bySource.values()),
+    unrecognizedSources: sources,
   });
 }

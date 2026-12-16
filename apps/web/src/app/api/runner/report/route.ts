@@ -14,6 +14,7 @@ import { pushOnce } from "@/lib/notify.ts";
 import { notifyLoginNeeded, notifyLoginRecovered } from "@/lib/session.ts";
 import { aiEnabled, autoAllowed, solveFailed, solveNeedsChoice } from "@/lib/ai-solve.ts";
 import { solveAnomaly } from "@/lib/anomaly-solve.ts";
+import { solveSource } from "@/lib/source-solve.ts";
 import { db, schema } from "@/db/index.ts";
 import { publish } from "@/lib/events.ts";
 
@@ -121,6 +122,25 @@ export async function POST(req: Request): Promise<NextResponse> {
     void solveAnomaly(item.fingerprint)
       .then((r) => (r.outcome === "resolved" || r.outcome === "noop" ? undefined : pushUnknown(r.note)))
       .catch(() => pushUnknown(null));
+  }
+
+  // 列表来源一张卡都没解析到 → 自动判断原因；只有真要补解析器时才推送
+  const outcome = parsed.data.outcome;
+  if (outcome?.kind === "scan") {
+    const bad = outcome.sourceReports.filter((r) => !r.recognized);
+    void (async () => {
+      for (const s of bad) {
+        const r = await solveSource(s.source).catch(() => null);
+        if (r?.outcome !== "needsCode") continue;
+        await pushOnce("unknown", `source:${s.source}`, {
+          title: "奖品列表版式变了",
+          body: `来源「${s.source}」解析不到奖品，需补解析器。${r.note ?? ""}`,
+          url: `${base}/diagnostics`,
+          group: "诊断",
+          level: "active",
+        });
+      }
+    })();
   }
 
   // 登录失效 / 恢复 → 推送（失效推一次，之后由定时批次限频重提醒）

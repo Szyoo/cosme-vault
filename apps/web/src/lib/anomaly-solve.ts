@@ -162,6 +162,7 @@ const SYSTEM = `你在帮用户维护一个日本 @COSME 抽奖自动应募程�
 - "gone"：活动页已被撤下：跳到了不相关的页面（品牌首页、站点首页、文章列表、404），且页面上没有这个奖品的应募入口。
 - "alreadyEntered"：页面有明确证据显示这个账号已经应募过（応募済み 等）。
 - "needsCode"：这是一个仍然有效的应募页面，只是版式 runner 不认识，需要人补写 pattern。
+bodyExcerpt 只是正文开头一段，后面可能被截断，没看到结束文案不代表还在募集。
 拿不准时：页面上能看到这个奖品的应募入口 / 按钮 / 表单 → needsCode；看不到 → retry。
 只输出一个 JSON 对象，不要任何其他文字：
 {"action":"retry|expired|gone|alreadyEntered|needsCode","reason":"一句中文，依据是什么"}`;

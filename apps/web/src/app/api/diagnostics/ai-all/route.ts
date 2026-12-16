@@ -5,9 +5,23 @@
  */
 import { NextResponse } from "next/server";
 import { sweepAnomalies } from "@/lib/anomaly-solve.ts";
+import { settleKnownSource, solveSource, unrecognizedSources } from "@/lib/source-solve.ts";
+import { bridgeConfigured } from "@/lib/bridge.ts";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(): Promise<NextResponse> {
-  return NextResponse.json(sweepAnomalies());
+  const res = sweepAnomalies();
+  const open = unrecognizedSources().filter((s) => s.diagnostics);
+  const rest = open.filter((s) => !settleKnownSource(s));
+  if (bridgeConfigured()) {
+    void (async () => {
+      for (const s of rest) await solveSource(s.source, { manual: true }).catch(() => undefined);
+    })();
+  }
+  return NextResponse.json({
+    rows: res.rows,
+    anomalies: res.anomalies + open.length - rest.length,
+    queued: res.queued + (bridgeConfigured() ? rest.length : 0),
+  });
 }
